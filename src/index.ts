@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./core/config.js";
 import { registerTools } from "./tools/register.js";
+import { syncRootsFromClient } from "./core/client-roots.js";
 import { SERVER_INSTRUCTIONS } from "./report/guidelines.js";
 import { VERSION } from "./version.js";
 
@@ -16,7 +17,8 @@ async function main() {
     { instructions: SERVER_INSTRUCTIONS }
   );
 
-  registerTools(server, config);
+  const rootsReady = syncRootsFromClient(server.server, config);
+  registerTools(server, config, rootsReady);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

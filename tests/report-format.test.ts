@@ -83,3 +83,27 @@ test("every report ends with the closing footer and prints no notes block", asyn
     assert.ok(readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes(REPORT_FOOTER), `${f} must show the current footer`);
   }
 });
+
+test("review time shows after Next Steps, in seconds or minutes and seconds", async () => {
+  const { formatDuration, REPORT_FOOTER } = await import("../src/report/format.js");
+  assert.equal(formatDuration(42_000), "42s");
+  assert.equal(formatDuration(59_400), "59s");
+  assert.equal(formatDuration(60_000), "1m 0s");
+  assert.equal(formatDuration(85_000), "1m 25s");
+  assert.equal(formatDuration(200), "<1s");
+  const md = renderReviewReport({ findings: [base], nextSteps: ["Fix it"] }, { durationMs: 85_000 });
+  const time = md.indexOf("⏱️ **Review time:** 1m 25s");
+  assert.ok(md.indexOf("## 4. Next Steps") < time && time < md.indexOf(REPORT_FOOTER));
+  assert.ok(!renderReviewReport({ findings: [base] }).includes("Review time"), "no line when the time is unknown");
+});
+
+test("review clock runs from the first tool call to the report and restarts after it", async () => {
+  const { ReviewClock } = await import("../src/tools/register.js");
+  let t = 0;
+  const clock = new ReviewClock(() => t);
+  assert.equal(clock.finish(), undefined);
+  clock.touch(); t = 30_000; clock.touch(); t = 95_000;
+  assert.equal(clock.finish(), 95_000);
+  t = 100_000; clock.touch(); t = 100_000 + 20 * 60_000; clock.touch(); t += 5_000;
+  assert.equal(clock.finish(), 5_000, "a long idle gap starts a new review");
+});

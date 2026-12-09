@@ -65,3 +65,16 @@
 - an unexpanded `${...}` or missing `MAGENTO_PROJECT_ROOT` is ignored instead of breaking the server
 - every tool result names the project root it used, so agents never search for it
 - every report ends with a closing footer, which replaces the old analyzer notes block
+
+## v0.6.1 – Agents call the tools directly (delivered)
+- every tool description and the server instructions say the root is already resolved, so agents never inspect processes or env vars
+- the Cursor rule is always applied
+
+## v0.6.2 – Project root from the editor (delivered)
+- the server asks the editor for its workspace folders (MCP roots) and follows changes, so Cursor plugins review the open project
+- every tool accepts an optional `projectRoot`, and absolute paths point the server at their Magento project
+- the server's own folder is used only when it is inside a Magento project; errors say which root was used and how to correct it
+
+## v0.6.3 – Review time in the report (delivered)
+- the report shows how long the review took, after Next Steps: seconds under a minute, minutes and seconds above
+- the server measures it from the first tool call of the review to `format_review_report`

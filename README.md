@@ -79,7 +79,7 @@ Check the server with `/mcp`. It is listed as `plugin:magento2-code-review-agent
 
 On a Cursor Enterprise plan an admin must first turn on **Allow local plugin imports** in the dashboard under **Settings > Marketplace and plugins**. To share the plugin with a team, an admin can import the Git repository as a team marketplace under **Dashboard > Plugins & MCPs**.
 
-The server reviews the folder you have open in Cursor. If you open a subfolder, it walks up to the nearest folder that holds `bin/magento` or `app/etc/di.xml`. Every tool result ends with `Project root used: <path>`, so the agent never needs to look for the root. No `MAGENTO_PROJECT_ROOT` setting is needed. If one is set to a placeholder Cursor did not expand, such as `${workspaceFolder}`, or to a path that does not exist, the server ignores it.
+The server asks Cursor for the open workspace folder (MCP roots) and reviews that project. If the folder is inside a Magento project, it walks up to the folder that holds `bin/magento` or `app/etc/di.xml`. Every tool result ends with `Project root used: <path> (from …)`. If the editor does not share its workspace, the agent passes `projectRoot` (the absolute project path) or absolute file paths, and the server switches to that project. No `MAGENTO_PROJECT_ROOT` setting is needed, and an unexpanded `${workspaceFolder}` is ignored.
 
 ### Per project, without the plugin
 
@@ -114,7 +114,7 @@ Set these in the MCP server's `env` when you need to change the defaults.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `MAGENTO_PROJECT_ROOT` | the open folder, or its nearest parent with `bin/magento` or `app/etc/di.xml` | Magento project to review. Every path must stay inside it. A value with an unexpanded `${...}` placeholder, or one that is not an existing folder, is ignored. |
+| `MAGENTO_PROJECT_ROOT` | the editor's workspace folder (MCP roots), else the server's folder when it is in a Magento project | Magento project to review. Every path must stay inside it. A value with an unexpanded `${...}` placeholder, or one that is not an existing folder, is ignored. |
 | `MAGENTO_REVIEW_PROFILE` | `standard` | Review profile name. |
 | `MAGENTO_MAX_FILE_BYTES` | `500000` | Larger files are skipped. |
 | `MAGENTO_RUNNER_TIMEOUT_MS` | `180000` | Timeout for each external analyzer. |

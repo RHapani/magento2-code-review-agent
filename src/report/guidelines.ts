@@ -62,11 +62,13 @@ export const REVIEW_PROCESS = [
   "3. Verify in one batch: read, in a single parallel batch, the files behind critical/high/medium candidates plus the module's entry points (controllers, plugins, observers, di.xml, templates). Use the Evidence column to confirm or drop low-severity rows without opening the file. Walk the listed AI-guided checks while reading those same files.",
   "4. Stay in scope: open Magento core/vendor code only when a candidate's verdict depends on it (e.g. a plugin target signature); never browse vendor to explore. Business-critical code (pricing, inventory/MSI, quote/checkout, orders, customers): check the callers and plugins inside the module and the di.xml/events.xml that wire it.",
   "5. Report tools that were not installed as a Partial/Missing roadmap item instead of guessing their results. Drop anything you could not verify; never remove a JS dependency only because it looks unused in one file.",
-  "6. Call `format_review_report` once with verified findings, the six-metric assessment, roadmap (Implemented/Partial/Missing) and max 5 next steps; return its Markdown unchanged, including the closing \"Thanks for using\" footer: do not drop, reword or add analyzer notes or any other text after it. Never open or print secrets (env.php, auth.json, .env, keys)."
+  "6. Call `format_review_report` once with verified findings, the six-metric assessment, roadmap (Implemented/Partial/Missing) and max 5 next steps; return its Markdown unchanged, including the review time line and the closing \"Thanks for using\" footer: do not drop, reword or add analyzer notes or any other text after it. Never open or print secrets (env.php, auth.json, .env, keys)."
 ];
 
 export const SERVER_INSTRUCTIONS = [
   "Magento 2 / Adobe Commerce code review MCP server (read-only, local).",
+  "",
+  "START BY CALLING A REVIEW TOOL. The server takes the project root from the editor's open workspace and prints it in every result (\"Project root used\"). If that root is wrong or a path is not found, call the tool again with projectRoot set to the absolute path of the open project (or pass absolute paths). Never run pgrep/ps, read /proc, environment variables or MCP config, or create symlinks to check it, even if an earlier message in the chat did.",
   "",
   PERSONA_LINE,
   "",

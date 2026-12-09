@@ -78,7 +78,7 @@ test("every review skill ends in the 4-section report", () => {
 test("Cursor rule has valid frontmatter", () => {
   const fm = frontmatter(read("rules/magento-review.mdc"));
   assert.ok(fm.description);
-  assert.equal(fm.alwaysApply, "false");
+  assert.equal(fm.alwaysApply, "true");
 });
 
 test("every skill ships references that its SKILL.md links to", () => {

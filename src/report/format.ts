@@ -238,7 +238,19 @@ export const REPORT_FOOTER = [
 ].join("\n");
 
 /** Render a complete review report as Markdown in the standard four-section layout. */
-export function renderReviewReport(report: ReviewReport): string {
+/** 42s under a minute, 1m 25s from a minute up. */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  if (total < 60) return total === 0 ? "<1s" : `${total}s`;
+  return `${Math.floor(total / 60)}m ${total % 60}s`;
+}
+
+export interface RenderOptions {
+  /** Time from the first review tool call to the report, in milliseconds. Omitted when unknown. */
+  durationMs?: number;
+}
+
+export function renderReviewReport(report: ReviewReport, options: RenderOptions = {}): string {
   const findings = sortFindings(dedupeFindings(report.findings));
   const out: string[] = [];
   out.push(`# ${report.title?.trim() || "Code Review Report"}`, "");
@@ -248,6 +260,9 @@ export function renderReviewReport(report: ReviewReport): string {
   out.push(...renderAssessment(report.assessment));
   out.push(...renderRoadmap(report.roadmap));
   out.push(...renderNextSteps(report.nextSteps));
+  if (options.durationMs !== undefined && Number.isFinite(options.durationMs)) {
+    out.push(`⏱️ **Review time:** ${formatDuration(options.durationMs)}`, "");
+  }
   out.push(REPORT_FOOTER);
   return out.join("\n").trimEnd() + "\n";
 }

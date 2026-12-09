@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { AppConfig } from "../core/config.js";
+import { setProjectRoot, type AppConfig } from "../core/config.js";
 import { detectProject, listCustomModules, projectSummary, resolveProjectPath } from "../core/project.js";
 import { detectFrontend } from "../core/frontend.js";
 import { RUNNERS, type RunnerName } from "../core/runners.js";
@@ -56,22 +56,88 @@ type ToolResult = { content: Array<{ type: string; text?: string }>; isError?: b
 /** Tools whose output is the user's final report and must stay exactly as rendered. */
 const NO_ROOT_LINE = new Set(["format_review_report"]);
 
+/** Added to every tool description, which the agent always sees, so it never hunts for the root itself. */
+export const ROOT_HINT =
+  "Project root: the server takes it from the editor's open workspace (or its nearest parent with bin/magento or app/etc/di.xml) and prints it in the result. Call this tool directly. If the printed root is wrong or a path is not found, call again with projectRoot set to the absolute path of the open project, or pass absolute file paths. Never run pgrep/ps, read /proc, environment variables or MCP config, or create symlinks to find the root.";
+
+const projectRootArg = z
+  .string()
+  .optional()
+  .describe("Absolute path of the Magento project open in the editor. Only needed when a result shows a wrong 'Project root used' or a path is not found.");
+
+function rootLine(config: AppConfig) {
+  const note = config.rootSource === "unresolved"
+    ? " (not a Magento project: the editor did not share its workspace. Call again with projectRoot set to the absolute path of the open project.)"
+    : ` (from ${config.rootSource})`;
+  return { type: "text" as const, text: `Project root used: ${config.projectRoot}${note}` };
+}
+
+/** Absolute paths the agent passed (filePath / paths), used to find the project when the root is not known. */
+function absolutePaths(args: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  if (typeof args.filePath === "string") out.push(args.filePath);
+  if (Array.isArray(args.paths)) out.push(...args.paths.filter((p): p is string => typeof p === "string"));
+  return out.filter(p => path.isAbsolute(p));
+}
+
 /**
- * Wraps registerTool so every tool result names the project root it used.
- * The agent then never needs to look for the root itself (processes, env vars, symlinks).
+ * Wraps registerTool so that every tool:
+ * - waits briefly for the editor's workspace roots,
+ * - accepts an optional projectRoot argument and absolute paths, which re-point the project root,
+ * - names the project root it used in its result and in any error, with what to do when it is wrong.
  */
-export function withProjectRoot(server: McpServer, root: string): McpServer {
-  const line = { type: "text" as const, text: `Project root used: ${root}` };
+/** A gap longer than this between tool calls starts a new review. */
+const IDLE_RESET_MS = 15 * 60 * 1000;
+
+/**
+ * Measures one review: from the first tool call (detect, review, analysis) to format_review_report.
+ * The clock restarts after each report, or after a long idle gap.
+ */
+export class ReviewClock {
+  private start?: number;
+  private last?: number;
+  constructor(private now: () => number = Date.now) {}
+  touch() {
+    const t = this.now();
+    if (this.start === undefined || this.last === undefined || t - this.last > IDLE_RESET_MS) this.start = t;
+    this.last = t;
+  }
+  /** Elapsed ms for the current review (undefined when no tool ran first), then reset. */
+  finish(): number | undefined {
+    const elapsed = this.start === undefined ? undefined : this.now() - this.start;
+    this.start = this.last = undefined;
+    return elapsed;
+  }
+}
+
+export function withProjectRoot(server: McpServer, config: AppConfig, ready: () => Promise<void> = async () => {}, clock?: ReviewClock): McpServer {
   const original = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
-  const wrapped = (name: string, meta: unknown, cb: (...a: unknown[]) => Promise<ToolResult> | ToolResult) => {
+  const wrapped = (name: string, meta: { description?: string; inputSchema?: Record<string, unknown> }, cb: (...a: unknown[]) => Promise<ToolResult> | ToolResult) => {
     if (NO_ROOT_LINE.has(name)) return original(name, meta, cb);
-    return original(name, meta, async (...a: unknown[]) => {
+    const hadSchema = Boolean(meta.inputSchema);
+    const described = {
+      ...meta,
+      description: `${meta.description ?? ""} ${ROOT_HINT}`.trim(),
+      inputSchema: { ...(meta.inputSchema ?? {}), projectRoot: projectRootArg }
+    };
+    return original(name, described, async (rawArgs: Record<string, unknown> = {}, extra: unknown) => {
+      clock?.touch();
+      await ready();
+      const { projectRoot, ...args } = rawArgs;
+      if (typeof projectRoot === "string" && projectRoot.trim()) {
+        const problem = setProjectRoot(config, projectRoot, "projectRoot argument");
+        if (problem) return { isError: true, content: [{ type: "text" as const, text: problem }, rootLine(config)] };
+      } else {
+        const outside = absolutePaths(args).find(p => path.relative(config.projectRoot, p).startsWith(".."));
+        if (outside) setProjectRoot(config, outside, "absolute path", true);
+      }
       try {
-        const r = await cb(...a);
-        return { ...r, content: [...r.content, line] };
+        const r = hadSchema ? await cb(args, extra) : await cb(extra);
+        return { ...r, content: [...r.content, rootLine(config)] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        return { isError: true, content: [{ type: "text" as const, text: message }, line] };
+        const hint = "If this project root is not the open project, call again with projectRoot set to its absolute path, or pass absolute file paths. Do not inspect processes or environment variables.";
+        return { isError: true, content: [{ type: "text" as const, text: `${message} ${hint}` }, rootLine(config)] };
       }
     });
   };
@@ -80,8 +146,9 @@ export function withProjectRoot(server: McpServer, root: string): McpServer {
   });
 }
 
-export function registerTools(rawServer: McpServer, config: AppConfig) {
-  const server = withProjectRoot(rawServer, config.projectRoot);
+export function registerTools(rawServer: McpServer, config: AppConfig, ready?: () => Promise<void>) {
+  const clock = new ReviewClock();
+  const server = withProjectRoot(rawServer, config, ready, clock);
   server.registerTool(
     "detect_magento_project",
     {
@@ -254,10 +321,10 @@ export function registerTools(rawServer: McpServer, config: AppConfig) {
     {
       title: "Format Review Report",
       description:
-        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, then return the output unchanged as the final answer, including its closing footer, with nothing added after it.",
+        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
       inputSchema: reviewReportShape
     },
-    async report => markdown(renderReviewReport(report))
+    async report => markdown(renderReviewReport(report, { durationMs: clock.finish() }))
   );
 
   // ---------- Resources ----------

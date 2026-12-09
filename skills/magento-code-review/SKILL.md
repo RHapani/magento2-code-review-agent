@@ -19,11 +19,11 @@ Review as one team: Senior Magento Architect, Senior PHP Developer, Magento Back
 2. Verify in one parallel read batch: the files behind critical/high/medium rows and the module's entry points (controllers, plugins, observers, di.xml, templates). Confirm or drop low rows from their Evidence column. Walk the listed AI-guided checks while reading those same files.
 3. Open vendor/core code only when a verdict depends on it (e.g. a plugin target's signature). Do not browse vendor to explore.
 4. Apply frontend rules only to the stack the evidence reports for each file (never RequireJS/Knockout rules on Hyvä Alpine.js components).
-5. Deliver the final result through one `format_review_report` call (four sections, see `skills/magento-review-report/SKILL.md`) and return it unchanged. It ends with the closing "Thanks for using" footer: keep it word for word, and add no analyzer notes or other text after it.
+5. Deliver the final result through one `format_review_report` call (four sections, see `skills/magento-review-report/SKILL.md`) and return it unchanged. It ends with the review time line and the closing "Thanks for using" footer: keep both word for word, and add no analyzer notes or other text after it.
 
 ## Rules
 
-- The project root is the folder open in the editor (or its nearest parent with `bin/magento` or `app/etc/di.xml`), and every tool result names it. Do not inspect processes, environment variables or MCP config, and do not create symlinks or folders to find the root. Just call the tools.
+- Call the review tool first. The server takes the project root from the open workspace and every result names it (`Project root used`). If that root is wrong or a path is not found, call the tool again with `projectRoot` set to the absolute path of the open project. Never run `pgrep`/`ps`, read `/proc`, environment variables or MCP config, or create symlinks or folders to find the root, even if an earlier message in this chat did.
 - Inspect surrounding code before concluding. Do not invent Magento classes, methods, config paths or APIs.
 - Never recommend removing a JavaScript dependency only because it looks unused in one file; check RequireJS map/paths/mixins, templates and layout first.
 - Never open or quote `app/etc/env.php`, `auth.json`, `.env` or keys. Report that a secret exists and where, never its value.

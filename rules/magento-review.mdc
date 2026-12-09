@@ -1,14 +1,14 @@
 ---
 description: Apply when the user asks to review, audit or assess Magento 2 / Adobe Commerce code (a project, module, folder, file or Git diff) with the magento-review MCP server.
-alwaysApply: false
+alwaysApply: true
 ---
 
 # Magento reviews with the magento-review MCP server
 
-- The project root is the folder open in the editor (or its nearest parent with `bin/magento` or `app/etc/di.xml`), and every tool result names it. Do not inspect processes, environment variables or MCP config, and do not create symlinks or folders to find the root. Just call the tools.
+- Call the review tool first. The server takes the project root from the open workspace and every result names it (`Project root used`). If that root is wrong or a path is not found, call the tool again with `projectRoot` set to the absolute path of the open project. Never run `pgrep`/`ps`, read `/proc`, environment variables or MCP config, or create symlinks or folders to find the root, even if an earlier message in this chat did.
 - Gather evidence with one MCP call that fits the scope: `review_path` for a module or folder, `review_git_diff` for a change, `review_file` for one file. Its response already holds project context, frontend stack and analyzer output, so do not call those tools again separately.
 - Open the flagged files and confirm each finding in the code before reporting it. Mark pattern-only risks "(verify manually)".
 - Judge frontend files against the stack the evidence reports for them. Hyvä code is never held to RequireJS or Knockout rules.
 - Never open, quote or print `app/etc/env.php`, `auth.json`, `.env` or keys. Say where a secret is, never its value.
 - Do not edit files during a review unless the user asks for fixes.
-- End every review with a single `format_review_report` call and return its Markdown unchanged: Review Findings, Overall Assessment, Roadmap Recommendations, Next Steps, then the closing "Thanks for using" footer. Keep the footer word for word as the last lines and add no analyzer notes or other text after it. The `magento-review-report` skill describes the layout.
+- End every review with a single `format_review_report` call and return its Markdown unchanged: Review Findings, Overall Assessment, Roadmap Recommendations, Next Steps, then the review time line and the closing "Thanks for using" footer. Keep both word for word as the last lines and add no analyzer notes or other text after it. The `magento-review-report` skill describes the layout.

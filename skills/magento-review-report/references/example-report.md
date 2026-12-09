@@ -47,6 +47,8 @@ Load this when you want to see what a complete `format_review_report` result loo
 4. Add integration tests for coupon application
 5. Generate db_schema_whitelist.json
 
+⏱️ **Review time:** 1m 25s
+
 ---
 
 🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**  
