@@ -30,7 +30,7 @@ Assessment ratings: 🟢 Good · 🟡 Fair · 🟠 Weak · 🔴 Poor. Roadmap pr
 
 1. Collect evidence with one `review_path`, `review_git_diff` or `review_file` call: it includes project context, frontend stack, analyzer results and the relevant AI-guided checks.
 2. Verify the candidates and walk those checks by reading the flagged files in one batch.
-3. Call `format_review_report` with findings, assessment, roadmap and next steps (max 5).
+3. Call `format_review_report` with findings (each with a short `title`), assessment, roadmap and next steps (max 5).
 4. Return its Markdown unchanged. After Next Steps it shows the review time (measured by the server from the first tool call) and then the closing "Thanks for using" footer: keep both word for word as the last lines, never estimate or edit the time, and do not add analyzer notes or any other text after Next Steps. Without the tool, write exactly this layout:
 
 ```markdown
@@ -42,9 +42,13 @@ Assessment ratings: 🟢 Good · 🟡 Fair · 🟠 Weak · 🔴 Poor. Roadmap pr
 
 ## 1. Review Findings
 
-| # | Severity | File | Issue / Gap | Impact | Recommended Fix |
-|---|----------|------|-------------|--------|-----------------|
-| 1 | 🔴 Critical | `path/to/File.php:42` | **Missing:** <issue> | <impact> | <fix> |
+### 1. <Short issue title>
+
+**Severity :** 🔴 Critical  
+**File :** `path/to/File.php:42`  
+**Issue / Gap :** **Missing:** <issue>  
+**Impact :** <impact>  
+**Recommended Fix :** <fix>
 
 **Totals:** 🔴 Critical: n · 🟠 High: n · ...
 

@@ -23,6 +23,8 @@ export interface ReportFinding {
   /** Additional line numbers when the same issue occurs several times in one file. */
   lines?: number[];
   status?: ImplementationStatus;
+  /** Short heading for the finding; derived from `issue` when omitted. */
+  title?: string;
   issue: string;
   impact: string;
   fix: string;
@@ -154,27 +156,43 @@ export function sortFindings(findings: ReportFinding[]): ReportFinding[] {
   );
 }
 
+function oneLine(text: string): string {
+  const t = text.replace(/\r?\n+/g, " ").trim();
+  return t.length === 0 ? "—" : t;
+}
+
+/** The finding's title, or the first sentence of its issue, kept short. */
+export function findingTitle(f: Pick<ReportFinding, "title" | "issue">): string {
+  const given = f.title?.replace(/\r?\n+/g, " ").trim();
+  if (given) return given;
+  const first = oneLine(f.issue).split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, "");
+  return first.length <= 90 ? first : `${first.slice(0, 87).replace(/\s+\S*$/, "")}…`;
+}
+
 function renderFindings(findings: ReportFinding[]): string[] {
   const out = ["## 1. Review Findings", ""];
   if (findings.length === 0) {
     out.push("_No verified findings._", "");
     return out;
   }
-  out.push(
-    "| # | Severity | File | Issue / Gap | Impact | Recommended Fix |",
-    "|---|----------|------|-------------|--------|-----------------|"
-  );
   findings.forEach((f, i) => {
-    const issue = f.status ? `**${STATUS_LABEL[f.status]}:** ${cell(f.issue)}` : cell(f.issue);
+    const issue = f.status ? `**${STATUS_LABEL[f.status]}:** ${oneLine(f.issue)}` : oneLine(f.issue);
     out.push(
-      `| ${i + 1} | ${SEVERITY_LABEL[f.severity]} | ${formatLocation(f)} | ${issue} | ${cell(f.impact)} | ${cell(f.fix)} |`
+      `### ${i + 1}. ${findingTitle(f)}`,
+      "",
+      `**Severity :** ${SEVERITY_LABEL[f.severity]}  `,
+      `**File :** ${formatLocation(f)}  `,
+      `**Issue / Gap :** ${issue}  `,
+      `**Impact :** ${oneLine(f.impact)}  `,
+      `**Recommended Fix :** ${oneLine(f.fix)}`,
+      ""
     );
   });
   const counts = (Object.keys(SEVERITY_LABEL) as Severity[])
     .map(s => [s, findings.filter(f => f.severity === s).length] as const)
     .filter(([, n]) => n > 0)
     .map(([s, n]) => `${SEVERITY_LABEL[s]}: ${n}`);
-  out.push("", `**Totals:** ${counts.join(" · ")}`, "");
+  out.push(`**Totals:** ${counts.join(" · ")}`, "");
   return out;
 }
 

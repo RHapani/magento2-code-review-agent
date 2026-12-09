@@ -7,6 +7,7 @@ const status = z
 
 export const findingSchema = z.object({
   severity: z.enum(["critical", "high", "medium", "low", "good"]),
+  title: z.string().optional().describe("Short issue title (max ~10 words), e.g. 'SQL injection in customer token lookup'. Derived from issue when omitted"),
   file: z.string().min(1).describe("Path relative to the reviewed project root"),
   line: z.number().int().positive().optional(),
   endLine: z.number().int().positive().optional(),

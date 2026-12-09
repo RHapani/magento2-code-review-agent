@@ -20,7 +20,10 @@ test("renders all four sections in order", () => {
   );
   idx.forEach(i => assert.ok(i >= 0));
   assert.deepEqual([...idx].sort((a, b) => a - b), idx);
-  assert.match(md, /\| # \| Severity \| File \| Issue \/ Gap \| Impact \| Recommended Fix \|/);
+  assert.doesNotMatch(md, /\| # \| Severity \|/, "findings are a list, not a table");
+  for (const label of ["Severity", "File", "Issue / Gap", "Impact", "Recommended Fix"]) {
+    assert.match(md, new RegExp(`\\*\\*${label.replace("/", "\\/")} :\\*\\* `));
+  }
   for (const m of ["Architecture", "Security", "Code Quality", "Test Coverage", "Documentation", "Production Readiness"]) {
     assert.match(md, new RegExp(`\\| ${m} \\|`));
   }
@@ -33,8 +36,8 @@ test("sorts by severity, uses emoji labels and file:line", () => {
       { ...base, severity: "critical", issue: "Critical issue", line: 3 }
     ]
   });
-  assert.match(md, /\| 1 \| 🔴 Critical \| `app\/code\/Vendor\/Module\/Model\/Foo\.php:3` \|/);
-  assert.match(md, /\| 2 \| 🔵 Low \|/);
+  assert.match(md, /### 1\. Critical issue\n\n\*\*Severity :\*\* 🔴 Critical  \n\*\*File :\*\* `app\/code\/Vendor\/Module\/Model\/Foo\.php:3`  \n/);
+  assert.match(md, /### 2\. Low issue\n\n\*\*Severity :\*\* 🔵 Low/);
 });
 
 test("merges duplicates and keeps the highest severity", () => {
@@ -66,7 +69,7 @@ test("maps heuristic findings into the report layout", () => {
   const src = "<?php\n$x = \\Magento\\Framework\\App\\ObjectManager::getInstance();\nvar_dump($x);\n";
   const rows = analyzePhp(src).map(f => toReportFinding("app/code/V/M/X.php", f));
   const md = renderReviewReport({ findings: rows });
-  assert.match(md, /`app\/code\/V\/M\/X\.php:2` \| Direct ObjectManager usage detected \(verify manually\)/);
+  assert.match(md, /\*\*File :\*\* `app\/code\/V\/M\/X\.php:2`  \n\*\*Issue \/ Gap :\*\* Direct ObjectManager usage detected \(verify manually\)/);
   assert.match(md, /`app\/code\/V\/M\/X\.php:3`/);
 });
 
@@ -106,4 +109,13 @@ test("review clock runs from the first tool call to the report and restarts afte
   assert.equal(clock.finish(), 95_000);
   t = 100_000; clock.touch(); t = 100_000 + 20 * 60_000; clock.touch(); t += 5_000;
   assert.equal(clock.finish(), 5_000, "a long idle gap starts a new review");
+});
+
+test("finding titles come from the title field, else the first sentence of the issue", async () => {
+  const { findingTitle } = await import("../src/report/format.js");
+  assert.equal(findingTitle({ title: "SQL injection in token lookup", issue: "x" }), "SQL injection in token lookup");
+  assert.equal(findingTitle({ issue: "No ACL resource on the controller. Anyone can open it." }), "No ACL resource on the controller");
+  assert.ok(findingTitle({ issue: "word ".repeat(40) }).length <= 90);
+  const md = renderReviewReport({ findings: [{ ...base, title: "Hidden dependency via ObjectManager" }] });
+  assert.match(md, /### 1\. Hidden dependency via ObjectManager\n/);
 });

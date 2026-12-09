@@ -321,7 +321,7 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
     {
       title: "Format Review Report",
       description:
-        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
+        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, each with a short title, then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
       inputSchema: reviewReportShape
     },
     async report => markdown(renderReviewReport(report, { durationMs: clock.finish() }))

@@ -1,7 +1,7 @@
 {
   "name": "magento2-code-review-agent",
   "displayName": "Magento 2 Code Review Agent",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Local, read-only Magento 2 / Adobe Commerce code review: an MCP server with parser-based PHP, XML (XSD), template, JS, LESS and config checks, a 30-category checklist, focused review skills and a fixed 4-section report.",
   "author": {
     "name": "Magento Architect AI contributors"

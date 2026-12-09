@@ -4,7 +4,7 @@ Magento Architect AI is a local, read-only stdio MCP server. It does not call an
 
 ## Layers
 
-- `index.ts`: starts the server (v0.6.3) and sends the review instructions.
+- `index.ts`: starts the server (v0.6.4) and sends the review instructions.
 - `core/config.ts`, `core/project.ts`: allowed project root, safe path resolution, module discovery.
 - `core/files.ts`: file-kind detection and bounded directory walk.
 - `core/frontend.ts`: detects Hyvä / Luma / Breeze / PWA per theme and per file, plus MSI.

@@ -78,3 +78,7 @@
 ## v0.6.3 – Review time in the report (delivered)
 - the report shows how long the review took, after Next Steps: seconds under a minute, minutes and seconds above
 - the server measures it from the first tool call of the review to `format_review_report`
+
+## v0.6.4 – Readable findings (delivered)
+- Review Findings is a list instead of a wide table: each finding has a numbered title, then Severity, File, Issue / Gap, Impact and Recommended Fix on their own lines
+- findings take an optional short `title`; without one, the first sentence of the issue is used

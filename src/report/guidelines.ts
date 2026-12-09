@@ -22,9 +22,13 @@ export const REPORT_TEMPLATE = `# <Title> Review Report
 
 ## 1. Review Findings
 
-| # | Severity | File | Issue / Gap | Impact | Recommended Fix |
-|---|----------|------|-------------|--------|-----------------|
-| 1 | 🔴 Critical | \`path/to/File.php:42\` | **Missing:** <issue> | <impact> | <fix> |
+### 1. <Short issue title>
+
+**Severity :** 🔴 Critical  
+**File :** \`path/to/File.php:42\`  
+**Issue / Gap :** **Missing:** <issue>  
+**Impact :** <impact>  
+**Recommended Fix :** <fix>
 
 **Totals:** 🔴 Critical: n · 🟠 High: n · ...
 
@@ -73,7 +77,7 @@ export const SERVER_INSTRUCTIONS = [
   PERSONA_LINE,
   "",
   "Whenever you deliver a review based on this server's tools, the FINAL answer MUST use the standard four-section report:",
-  "1. Review Findings table (#, Severity, File, Issue / Gap, Impact, Recommended Fix)",
+  "1. Review Findings, one block per finding: \"### N. <title>\" then Severity, File, Issue / Gap, Impact, Recommended Fix lines",
   "2. Overall Assessment table (Architecture, Security, Code Quality, Test Coverage, Documentation, Production Readiness)",
   "3. Roadmap Recommendations table (Priority, Feature / Improvement, Expected Benefit)",
   "4. Next Steps (top 5 actions in implementation order)",
