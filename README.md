@@ -474,13 +474,13 @@ A small module with a controller that builds SQL from `$_GET`. The agent calls
 Project root used: /var/www/magento (from server folder)
 ```
 
-The agent opens `Index.php`, confirms the injection (raising it to critical because the value comes
-straight from the request), keeps the ObjectManager finding, and calls `format_review_report`. The
-user sees:
+The agent opens each flagged file and confirms the candidates in the code: it raises the injection to
+critical because the value comes straight from `$_GET`, merges related hits, notes what is done well,
+rates all six assessment areas, and calls `format_review_report`. The user sees:
 
 > # Acme_Demo Review Report
 >
-> **Scope:** app/code/Acme/Demo
+> **Scope:** app/code/Acme/Demo (3 files: 1 controller, registration.php, module.xml)
 >
 > **Legend:** 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good
 >
@@ -490,41 +490,87 @@ user sees:
 >
 > **Severity :** 🔴 Critical  
 > **File :** `app/code/Acme/Demo/Controller/Index/Index.php:12`  
-> **Issue / Gap :** Request value $id is concatenated into a raw SQL query.  
-> **Impact :** Any visitor can read or alter sales data.  
-> **Recommended Fix :** Use the select builder with a bound parameter, or a repository.
+> **Issue / Gap :** Request value $id from $_GET is concatenated into a raw SQL query.  
+> **Impact :** Any visitor can read other customers' orders or alter sales data.  
+> **Recommended Fix :** Load the order through OrderRepositoryInterface, or use the select builder with a bound parameter.
 >
-> ### 2. ObjectManager used directly
+> ### 2. Order data printed without escaping
+>
+> **Severity :** 🟠 High  
+> **File :** `app/code/Acme/Demo/Controller/Index/Index.php:13`  
+> **Issue / Gap :** The controller echoes increment_id straight to the response, with no escaping and no result object.  
+> **Impact :** Bypasses layout, full page cache and response headers, and opens an XSS path if the value is ever user-controlled.  
+> **Recommended Fix :** Return a Json or Page result object and escape the value in the template.
+>
+> ### 3. Controller accepts every HTTP method
+>
+> **Severity :** 🟡 Medium  
+> **File :** `app/code/Acme/Demo/Controller/Index/Index.php:6`  
+> **Issue / Gap :** The controller extends the deprecated Action class and implements neither HttpGetActionInterface nor HttpPostActionInterface.  
+> **Impact :** The route answers any verb and relies on legacy behaviour removed from new code paths.  
+> **Recommended Fix :** Implement HttpGetActionInterface and inject only the dependencies the action needs.
+>
+> ### 4. ObjectManager used directly
 >
 > **Severity :** 🟡 Medium  
 > **File :** `app/code/Acme/Demo/Controller/Index/Index.php:10`  
-> **Issue / Gap :** ObjectManager::getInstance() hides the controller's dependencies.  
-> **Impact :** Harder to test and to override with DI.  
-> **Recommended Fix :** Inject ResourceConnection (or a repository) through the constructor.
+> **Issue / Gap :** ObjectManager::getInstance() fetches ResourceConnection instead of constructor injection.  
+> **Impact :** Hides dependencies, blocks DI preferences and plugins, and makes the class hard to test.  
+> **Recommended Fix :** Inject the repository or ResourceConnection through the constructor.
 >
-> **Totals:** 🔴 Critical: 1 · 🟡 Medium: 1
+> ### 5. Table name hard-coded in SQL
+>
+> **Severity :** 🔵 Low  
+> **File :** `app/code/Acme/Demo/Controller/Index/Index.php:12`  
+> **Issue / Gap :** The query names sales_order directly.  
+> **Impact :** Breaks on installations that use a table prefix.  
+> **Recommended Fix :** Resolve the name with $resource->getTableName('sales_order'), or drop raw SQL entirely.
+>
+> ### 6. Module has no tests or composer.json
+>
+> **Severity :** 🔵 Low  
+> **File :** `app/code/Acme/Demo/registration.php`  
+> **Issue / Gap :** Acme_Demo has a controller but no Test/ folder and no composer.json.  
+> **Impact :** Regressions go unnoticed and dependencies are undocumented.  
+> **Recommended Fix :** Add a composer.json (type magento2-module) and unit tests for the controller logic.
+>
+> ### 7. Module registration and module.xml are valid
+>
+> **Severity :** 🟢 Good  
+> **File :** `app/code/Acme/Demo/etc/module.xml`  
+> **Issue / Gap :** registration.php and module.xml are well-formed and the module name matches.  
+> **Impact :** The module installs and enables cleanly.  
+> **Recommended Fix :** No change needed.
+>
+> **Totals:** 🔴 Critical: 1 · 🟠 High: 1 · 🟡 Medium: 2 · 🔵 Low: 2 · 🟢 Good: 1
 >
 > ## 2. Overall Assessment
 >
 > | Metric | Result |
 > |--------|--------|
-> | Architecture | ⚪ Not assessed |
-> | Security | 🔴 Poor — Unparameterised SQL on a public route. |
-> | Code Quality | 🟡 Fair — Small module, legacy controller base class. |
-> | Test Coverage | ⚪ Not assessed |
-> | Documentation | ⚪ Not assessed |
-> | Production Readiness | ⚪ Not assessed |
+> | Architecture | 🟠 Weak — Data access sits in the controller; no service or repository layer. |
+> | Security | 🔴 Poor — Unparameterised SQL and unescaped output on a public route. |
+> | Code Quality | 🟡 Fair — Small and readable, but uses a deprecated base class and no strict types. |
+> | Test Coverage | 🔴 Poor — No unit or integration tests. |
+> | Documentation | 🟠 Weak — No composer.json or README describing the module. |
+> | Production Readiness | 🔴 Poor — Not safe to deploy until the SQL injection is fixed. |
 >
 > ## 3. Roadmap Recommendations
 >
 > | Priority | Feature / Improvement | Expected Benefit |
 > |----------|-----------------------|------------------|
-> | 🔴 P0 | Parameterise all SQL | Closes the injection path |
+> | 🔴 P0 | Replace raw SQL with OrderRepositoryInterface _(Missing)_ | Closes the injection path and respects table prefixes |
+> | 🟠 P1 | Return a result object and escape output in a template _(Missing)_ | Removes the XSS risk and keeps full page cache working |
+> | 🟡 P2 | Move to HttpGetActionInterface with constructor injection _(Partial)_ | Clear dependencies, testable code, no deprecated API |
+> | 🔵 P3 | Add composer.json and unit tests _(Missing)_ | Documented dependencies and protection against regressions |
 >
 > ## 4. Next Steps
 >
-> 1. Fix the SQL injection in Index.php
-> 2. Replace ObjectManager with constructor injection
+> 1. Fix the SQL injection in Index.php by loading the order through OrderRepositoryInterface
+> 2. Return a Json result instead of echoing, and escape the value
+> 3. Implement HttpGetActionInterface and inject dependencies through the constructor
+> 4. Add composer.json with type magento2-module
+> 5. Add unit tests for the controller and re-run review_path
 >
 > ⏱️ **Review time:** 1m 25s
 >
