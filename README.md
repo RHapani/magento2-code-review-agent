@@ -478,54 +478,60 @@ The agent opens `Index.php`, confirms the injection (raising it to critical beca
 straight from the request), keeps the ObjectManager finding, and calls `format_review_report`. The
 user sees:
 
-```markdown
-# Acme_Demo Review Report
-
-**Scope:** app/code/Acme/Demo
-
-**Legend:** 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good
-
-## 1. Review Findings
-
-### 1. SQL injection in order lookup
-
-**Severity :** 🔴 Critical
-**File :** `app/code/Acme/Demo/Controller/Index/Index.php:12`
-**Issue / Gap :** Request value $id is concatenated into a raw SQL query.
-**Impact :** Any visitor can read or alter sales data.
-**Recommended Fix :** Use the select builder with a bound parameter, or a repository.
-
-### 2. ObjectManager used directly
-...
-
-**Totals:** 🔴 Critical: 1 · 🟡 Medium: 1
-
-## 2. Overall Assessment
-
-| Metric | Result |
-|--------|--------|
-| Architecture | ⚪ Not assessed |
-| Security | 🔴 Poor — Unparameterised SQL on a public route. |
-| ...
-
-## 3. Roadmap Recommendations
-
-| Priority | Feature / Improvement | Expected Benefit |
-|----------|-----------------------|------------------|
-| 🔴 P0 | Parameterise all SQL | Closes the injection path |
-
-## 4. Next Steps
-
-1. Fix the SQL injection in Index.php
-2. Replace ObjectManager with constructor injection
-
-⏱️ **Review time:** 1m 25s
-
----
-
-🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**
-_Clean code. Secure checkout. Happy customers._ 🛒✨
-```
+> # Acme_Demo Review Report
+>
+> **Scope:** app/code/Acme/Demo
+>
+> **Legend:** 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good
+>
+> ## 1. Review Findings
+>
+> ### 1. SQL injection in order lookup
+>
+> **Severity :** 🔴 Critical  
+> **File :** `app/code/Acme/Demo/Controller/Index/Index.php:12`  
+> **Issue / Gap :** Request value $id is concatenated into a raw SQL query.  
+> **Impact :** Any visitor can read or alter sales data.  
+> **Recommended Fix :** Use the select builder with a bound parameter, or a repository.
+>
+> ### 2. ObjectManager used directly
+>
+> **Severity :** 🟡 Medium  
+> **File :** `app/code/Acme/Demo/Controller/Index/Index.php:10`  
+> **Issue / Gap :** ObjectManager::getInstance() hides the controller's dependencies.  
+> **Impact :** Harder to test and to override with DI.  
+> **Recommended Fix :** Inject ResourceConnection (or a repository) through the constructor.
+>
+> **Totals:** 🔴 Critical: 1 · 🟡 Medium: 1
+>
+> ## 2. Overall Assessment
+>
+> | Metric | Result |
+> |--------|--------|
+> | Architecture | ⚪ Not assessed |
+> | Security | 🔴 Poor — Unparameterised SQL on a public route. |
+> | Code Quality | 🟡 Fair — Small module, legacy controller base class. |
+> | Test Coverage | ⚪ Not assessed |
+> | Documentation | ⚪ Not assessed |
+> | Production Readiness | ⚪ Not assessed |
+>
+> ## 3. Roadmap Recommendations
+>
+> | Priority | Feature / Improvement | Expected Benefit |
+> |----------|-----------------------|------------------|
+> | 🔴 P0 | Parameterise all SQL | Closes the injection path |
+>
+> ## 4. Next Steps
+>
+> 1. Fix the SQL injection in Index.php
+> 2. Replace ObjectManager with constructor injection
+>
+> ⏱️ **Review time:** 1m 25s
+>
+> ---
+>
+> 🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**  
+> _Clean code. Secure checkout. Happy customers._ 🛒✨
 
 ---
 
