@@ -125,3 +125,16 @@ test("every tool result names the project root; projectRoot and absolute paths r
   const rep = await registered.get("format_review_report")!.cb({}, {});
   assert.deepEqual(rep.content.map(c => c.text), ["report"]);
 });
+
+test("get_server_info reports the running version", async () => {
+  const { registerTools } = await import("../src/tools/register.js");
+  const { VERSION } = await import("../src/version.js");
+  const { fake, registered } = fakeServer();
+  const all = { ...fake, registerPrompt: () => {}, registerResource: () => {} };
+  const config = loadConfig({}, magentoShop());
+  registerTools(all as never, config);
+  const r = await registered.get("get_server_info")!.cb({}, {});
+  const info = JSON.parse(r.content[0].text!);
+  assert.equal(info.version, VERSION);
+  assert.equal(info.projectRoot, config.projectRoot);
+});

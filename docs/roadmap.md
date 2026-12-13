@@ -82,3 +82,4 @@
 ## v0.6.4 – Readable findings (delivered)
 - Review Findings is a list instead of a wide table: each finding has a numbered title, then Severity, File, Issue / Gap, Impact and Recommended Fix on their own lines
 - findings take an optional short `title`; without one, the first sentence of the issue is used
+- `get_server_info` tool shows the running version, server file, Node.js version and project root

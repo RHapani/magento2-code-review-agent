@@ -1,72 +1,164 @@
-# magento2-code-review-agent
+# Magento 2 Code Review Agent (MCP)
 
-A local, read-only code reviewer for Magento 2 and Adobe Commerce. It ships as one plugin for **Claude Code** and **Cursor** with two parts that install together:
+[![npm](https://img.shields.io/npm/v/magento2-code-review-agent.svg)](https://www.npmjs.com/package/magento2-code-review-agent)
+[![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
+[![MCP](https://img.shields.io/badge/MCP-stdio-blue.svg)](https://modelcontextprotocol.io)
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-orange.svg)](.claude-plugin/plugin.json)
+[![Cursor plugin](https://img.shields.io/badge/Cursor-plugin-black.svg)](.cursor-plugin/plugin.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-- **MCP server `magento-review`**: reviews a project, a module or folder, one file, or a Git diff. It parses PHP, phtml, Magento XML (validated against the real XSD), JavaScript/RequireJS, LESS/CSS, GraphQL, composer and infrastructure files, runs optional external analyzers (phpcs Magento2, phpstan, phpmd, eslint, stylelint, composer audit, php -l, xmllint) and maps every result to a 30-category checklist.
-- **Skills**: `magento-code-review` (the main entry point) plus focused skills for architecture, security, performance, database, API, XML, frontend, MSI, scalability, testing and DevOps. Cursor also gets a rule, `rules/magento-review.mdc`.
+A local, **read-only** code reviewer for **Magento 2 and Adobe Commerce**, built as an
+[MCP](https://modelcontextprotocol.io) server plus a set of review skills for **Claude Code** and **Cursor**.
 
-Every review ends in the same 4-section report built by the `format_review_report` tool: **Review Findings**, **Overall Assessment**, **Roadmap Recommendations** and **Next Steps**.
+Point it at a whole project, one module, a theme, a single file or just the lines you changed in Git.
+It parses the code, runs 259 Magento-aware rules and your installed analyzers, maps every result to a
+30-category, 755-check review checklist, and hands your AI agent verified evidence. The agent then
+confirms each finding in the code and answers in one fixed, easy-to-read report.
 
-The server never opens or prints `app/etc/env.php`, `auth.json`, `.env` or keys, and it never edits files. It calls no LLM API: it gives the model in your editor verified evidence and a fixed report format.
+> **The question it answers:** *"Is this Magento code safe, correct and ready for production, and what
+> do we fix first?"*
+
+---
+
+## Contents
+
+- [Why use it](#why-use-it)
+- [How a review works](#how-a-review-works)
+- [Requirements](#requirements)
+- [Install](#install)
+  - [Claude Code](#claude-code)
+  - [Cursor](#cursor)
+  - [Any other MCP client](#any-other-mcp-client)
+- [Quick start](#quick-start)
+- [How the project root is chosen](#how-the-project-root-is-chosen)
+- [Configuration](#configuration)
+- [External analyzers (optional)](#external-analyzers-optional)
+- [Tools](#tools)
+- [Resources and prompt](#resources-and-prompt)
+- [Skills and the Cursor rule](#skills-and-the-cursor-rule)
+- [Example](#example)
+- [The review report](#the-review-report)
+- [Checklist coverage](#checklist-coverage)
+- [Safety and privacy](#safety-and-privacy)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+- [Check which version is running](#check-which-version-is-running)
+- [Development](#development)
+- [License](#license)
+
+---
+
+## Why use it
+
+A general-purpose AI agent can read PHP, but it does not know Magento's rules by heart, it reads XML
+as plain text, and every review it writes looks different. A linter such as `phpcs` knows the coding
+standard, but it cannot tell whether a plugin targets a class that exists, whether an ACL resource is
+defined anywhere, or whether a template belongs to a Hyvä theme. This server sits between the two:
+
+| | What it brings |
+|---|---|
+| **Magento knowledge** | 259 built-in rules for PHP, phtml, Magento XML, JavaScript/RequireJS, Hyvä/Alpine.js, LESS/CSS, GraphQL, `composer.json` and infrastructure files (Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`). |
+| **Cross-file checks** | Resolves classes through PSR-4 (app/code, `vendor/composer/autoload_psr4.php`, root `composer.json`) and checks plugins, preferences, observers, routes/frontName conflicts, ACL references, the `db_schema` whitelist, layout templates, RequireJS maps, theme overrides, indexers/mview and queues across the whole project. |
+| **Real XML validation** | Magento XML is parsed with line numbers for 30 file types, and validated against the real XSDs from `vendor/magento` (through `xmllint`, or PHP ext-dom when `xmllint` is missing). It is never judged as plain text. |
+| **Stack awareness** | Detects Hyvä, Luma, Breeze or PWA Studio per theme and per file, plus MSI. Hyvä code is never held to RequireJS or Knockout rules. |
+| **Change review** | Reviews only the lines you added or changed, against a branch, staged, or in the working tree. |
+| **One report format** | Every review ends in the same four sections: Review Findings, Overall Assessment, Roadmap Recommendations and Next Steps. |
+| **Stays local** | No LLM API calls, no edits, no network access of its own. Secret files are never opened. |
+
+**What it is not:** the rules flag *candidates*. Pattern-based results are marked "(verify manually)",
+and the agent is told to confirm every finding in the code before it reports it. Business logic,
+checkout flows and MSI salability are covered by AI-guided checklist items, not by rules.
+
+---
+
+## How a review works
+
+```text
+  You: "Review app/code/Acme/Checkout"
+        │
+        ▼
+  1. Evidence   review_path / review_git_diff / review_file      (one MCP call)
+                ├─ project context: edition, version, frontend stack, MSI
+                ├─ built-in rules + cross-file checks, grouped per file with the evidence line
+                ├─ external analyzers (phpcs, phpstan, phpmd, eslint, stylelint, php -l, XSD)
+                └─ the AI-guided checklist items relevant to the files in scope
+        │
+        ▼
+  2. Verify     the agent opens each flagged file and confirms or drops the finding
+        │
+        ▼
+  3. Report     format_review_report → 4-section Markdown, sorted by severity,
+                duplicates merged, review time, closing footer
+```
+
+The skills and the Cursor rule tell the agent to follow exactly these three steps, with one evidence
+call per review.
+
+---
 
 ## Requirements
 
-- Node.js 20 or later on your `PATH`.
-- Optional, for deeper checks: `php`, `phpcs` with the Magento2 standard, `phpstan`, `phpmd`, `eslint`, `stylelint`, `composer`, `xmllint`. A missing tool is reported as skipped, never as passed.
+| Need | Why |
+|---|---|
+| **Node.js 20 or later** on your `PATH` | Runs the server. |
+| A Magento 2 / Adobe Commerce project | The server looks for `bin/magento` or `app/etc/di.xml` to find its root. |
+| *(optional)* `php`, `phpcs` + Magento2 standard, `phpstan`, `phpmd`, `eslint`, `stylelint`, `composer`, `xmllint` | Deeper checks. A missing tool is reported as **not installed**, never as passed. See [External analyzers](#external-analyzers-optional). |
+| *(optional)* `vendor/` installed | Lets the server verify references to Magento core classes and find the XSDs for XML validation. |
 
-The plugin runs `server/magento-review-mcp.mjs`, a single prebuilt file with all dependencies included, so installing the plugin needs no `npm install` and no build step.
+The plugins run `server/magento-review-mcp.mjs`, a single prebuilt file with every dependency
+bundled in, so installing the plugin needs **no `npm install` and no build step**.
 
-## Install in Claude Code
+---
 
-### From a Git repository (recommended for a team)
+## Install
 
-Push this folder to a Git host, then run inside Claude Code:
+### Claude Code
+
+The repository root is a Claude Code plugin. Its marketplace is called `magento2-review-tools`, and
+the MCP server inside it is called `magento-review`.
+
+**From a Git repository** (best for a team):
 
 ```text
 /plugin marketplace add <owner>/<repo>
 /plugin install magento2-code-review-agent@magento2-review-tools
 ```
 
-On Claude Code 2.1.275 or later you can do both in one step:
+On Claude Code 2.1.275 or later both steps fit in one command:
 
 ```text
 /plugin install magento2-code-review-agent --marketplace <owner>/<repo>
 ```
 
-For a host other than GitHub, pass the full Git URL to `/plugin marketplace add`.
+For a Git host other than GitHub, pass the full Git URL to `/plugin marketplace add`.
 
-### From this folder on your machine
+**From a folder on your machine:**
 
 ```bash
 claude plugin marketplace add /path/to/magento2-code-review-agent
 claude plugin install magento2-code-review-agent@magento2-review-tools
 ```
 
-A marketplace added from a local path loads the plugin in place, so your edits apply at the next session start or after `/reload-plugins`.
+A marketplace added from a local path loads the plugin in place, so your edits apply at the next
+session start or after `/reload-plugins`.
 
-To try it for one session without installing:
+**Just try it for one session**, without installing:
 
 ```bash
 claude --plugin-dir /path/to/magento2-code-review-agent
 ```
 
-### Use it
+**Check it is running:** start Claude Code in your Magento project root and run `/mcp`. The server
+appears as `plugin:magento2-code-review-agent:magento-review`. Claude Code asks you to trust the
+project folder before a plugin MCP server starts there. The plugin passes the folder Claude Code was
+started in to the server as `MAGENTO_PROJECT_ROOT`.
 
-Start Claude Code in your Magento project root. The plugin passes that folder to the server as `MAGENTO_PROJECT_ROOT`. Then ask in plain words, for example:
+### Cursor
 
-- "Review app/code/Acme/Checkout"
-- "Review my changes against origin/develop"
-- "Security review of app/code/Acme/Payment"
+**Option A: as a Cursor plugin** (MCP server, skills and rule together)
 
-The skills load on their own when a request matches. Each skill keeps short Magento reference notes in its `references/` folder (checked against the Adobe Commerce and Hyvä docs, with sources listed) and reads them only when a review needs them. You can also call one by name, such as `/magento2-code-review-agent:magento-code-review`. The `magento_code_review` MCP prompt is available too.
-
-Check the server with `/mcp`. It is listed as `plugin:magento2-code-review-agent:magento-review`. Claude Code asks you to trust the project folder before a plugin MCP server starts there.
-
-## Install in Cursor
-
-### As a Cursor plugin (MCP server, skills and rule together)
-
-1. Copy the plugin files into Cursor's local plugin folder. Cursor does not follow symlinks that point outside that folder, so copy the files:
+1. Copy the plugin into Cursor's local plugin folder. Cursor does not follow symlinks that point
+   outside that folder, so copy the files rather than linking them:
 
    ```bash
    DEST=~/.cursor/plugins/local/magento2-code-review-agent
@@ -74,16 +166,21 @@ Check the server with `/mcp`. It is listed as `plugin:magento2-code-review-agent
    cp -R .cursor-plugin skills rules server mcp.json README.md LICENSE "$DEST"/
    ```
 
-2. Run **Developer: Reload Window** or restart Cursor.
-3. Open **Customize** and check that the `magento-review` MCP server, the skills and the `magento-review` rule are listed and turned on.
+2. Run **Developer: Reload Window**, or restart Cursor.
+3. Open **Customize** and check that the `magento-review` MCP server, the skills and the
+   `magento-review` rule are listed and turned on.
 
-On a Cursor Enterprise plan an admin must first turn on **Allow local plugin imports** in the dashboard under **Settings > Marketplace and plugins**. To share the plugin with a team, an admin can import the Git repository as a team marketplace under **Dashboard > Plugins & MCPs**.
+On a Cursor Enterprise plan an admin must first turn on **Allow local plugin imports** under
+**Settings > Marketplace and plugins** in the dashboard. To share the plugin with a team, an admin can
+import the Git repository as a team marketplace under **Dashboard > Plugins & MCPs**.
 
-The server asks Cursor for the open workspace folder (MCP roots) and reviews that project. If the folder is inside a Magento project, it walks up to the folder that holds `bin/magento` or `app/etc/di.xml`. Every tool result ends with `Project root used: <path> (from …)`. If the editor does not share its workspace, the agent passes `projectRoot` (the absolute project path) or absolute file paths, and the server switches to that project. No `MAGENTO_PROJECT_ROOT` setting is needed, and an unexpanded `${workspaceFolder}` is ignored.
+You do not need to set `MAGENTO_PROJECT_ROOT` for Cursor: the server asks Cursor for the open
+workspace folder. See [How the project root is chosen](#how-the-project-root-is-chosen).
 
-### Per project, without the plugin
+**Option B: per project, without the plugin**
 
-Use this when local plugins are not allowed. Do not use it together with the plugin, or Cursor runs the server twice.
+Use this when local plugins are not allowed. Do not combine it with Option A, or Cursor starts the
+server twice.
 
 1. Create `.cursor/mcp.json` in the Magento project root:
 
@@ -108,51 +205,532 @@ Use this when local plugins are not allowed. Do not use it together with the plu
 
 3. Optional: copy `rules/magento-review.mdc` to `.cursor/rules/`.
 
+### Any other MCP client
+
+The server is published on npm as
+[`magento2-code-review-agent`](https://www.npmjs.com/package/magento2-code-review-agent) and speaks MCP
+over stdio. Any client that accepts a `command` + `args` server entry can start it with `npx`:
+
+```json
+{
+  "mcpServers": {
+    "magento-review": {
+      "command": "npx",
+      "args": ["-y", "magento2-code-review-agent"],
+      "env": {
+        "MAGENTO_PROJECT_ROOT": "/absolute/path/to/your/magento/project"
+      }
+    }
+  }
+}
+```
+
+Or point `command: "node"` at `server/magento-review-mcp.mjs` from a clone of this repository.
+Without the plugins you get the MCP tools, resources and the `magento_code_review` prompt, but not
+the skills; the server still sends its review instructions to the client when it connects.
+
+---
+
+## Quick start
+
+Open your Magento project and ask in plain words:
+
+| You ask | What happens |
+|---|---|
+| "Review app/code/Acme/Checkout" | `review_path` on the module, with analyzers, then the report. |
+| "Review my changes against origin/develop" | `review_git_diff` with `base: origin/develop`, findings limited to changed lines. |
+| "Review my staged changes" | `review_git_diff` with `staged: true`. |
+| "Security review of app/code/Acme/Payment" | The `magento-security` skill loads and focuses the review. |
+| "Review app/design/frontend/Acme/hyva" | Frontend rules follow the detected stack (here Hyvä). |
+| "Is this di.xml valid?" | `review_file` parses it and validates it against the XSD. |
+
+Skills load on their own when a request matches. You can also call one by name, for example
+`/magento2-code-review-agent:magento-code-review` in Claude Code, or use the `magento_code_review`
+MCP prompt.
+
+---
+
+## How the project root is chosen
+
+Every path the server reads must stay inside one Magento project root. The server finds that root in
+this order, and **prints the root it used at the end of every tool result** as
+`Project root used: <path> (from <source>)`.
+
+| Order | Source shown | When it applies |
+|---|---|---|
+| 1 | `MAGENTO_PROJECT_ROOT` | The variable is set to an existing folder. A value with an unexpanded placeholder such as `${workspaceFolder}`, or one that does not exist, is ignored with a note on stderr. |
+| 2 | `editor workspace` | The editor shares its workspace folders (MCP roots), as Cursor does. Re-read when the workspace changes. Never overrides 1 or 4. |
+| 3 | `server folder` | The folder the server was started in is inside a Magento project. |
+| 4 | `projectRoot argument` | The agent passes `projectRoot` (an absolute path) to any tool. Every tool except `format_review_report` accepts it. |
+| 5 | `absolute path` | The agent passes an absolute `filePath` or `paths` entry outside the current root that is inside a Magento project; the root moves there. |
+| – | `unresolved` | None of the above found a Magento project. The result says to call again with `projectRoot`. |
+
+In each case the server walks up from the folder it was given to the nearest parent that holds
+`bin/magento` or `app/etc/di.xml`, so opening `app/code/Acme` still reviews the whole project.
+
+---
+
 ## Configuration
 
-Set these in the MCP server's `env` when you need to change the defaults.
+Set these in the MCP server's `env` only when you need to change a default.
 
 | Variable | Default | Meaning |
-|----------|---------|---------|
-| `MAGENTO_PROJECT_ROOT` | the editor's workspace folder (MCP roots), else the server's folder when it is in a Magento project | Magento project to review. Every path must stay inside it. A value with an unexpanded `${...}` placeholder, or one that is not an existing folder, is ignored. |
-| `MAGENTO_REVIEW_PROFILE` | `standard` | Review profile name. |
-| `MAGENTO_MAX_FILE_BYTES` | `500000` | Larger files are skipped. |
-| `MAGENTO_RUNNER_TIMEOUT_MS` | `180000` | Timeout for each external analyzer. |
+|---|---|---|
+| `MAGENTO_PROJECT_ROOT` | not set (see [above](#how-the-project-root-is-chosen)) | Magento project to review. The Claude Code plugin sets it to `${CLAUDE_PROJECT_DIR}`. |
+| `MAGENTO_MAX_FILE_BYTES` | `500000` | Files larger than this are skipped; `review_file` returns an error for them. |
+| `MAGENTO_RUNNER_TIMEOUT_MS` | `180000` (3 min) | Time limit for each external analyzer run. |
+| `MAGENTO_REVIEW_PROFILE` | `standard` | Profile name, reported in `get_project_context`. |
+
+---
+
+## External analyzers (optional)
+
+The built-in rules work with nothing but Node.js. When these tools are installed, the server also
+runs them and folds their results into the same evidence, tagged with the tool name. Each is looked up
+in the project first, then on your `PATH`. All of them run with `execFile` (no shell), with the
+timeout above and a bounded output size.
+
+| Runner | Looked up at | Runs on | If missing, install with |
+|---|---|---|---|
+| `phpcs` | `vendor/bin/phpcs`, `phpcs` | php, phtml | `composer require --dev magento/magento-coding-standard` |
+| `phpstan` | `vendor/bin/phpstan`, `phpstan` | php | `composer require --dev phpstan/phpstan bitexpert/phpstan-magento` |
+| `phpmd` | `vendor/bin/phpmd`, `phpmd` | php | `composer require --dev phpmd/phpmd` |
+| `php-lint` | `php` | php, phtml | PHP on your `PATH` (`php -l`) |
+| `eslint` | `node_modules/.bin/eslint`, `eslint` | js, requirejs-config | `npm i -D eslint` with Magento's config |
+| `stylelint` | `node_modules/.bin/stylelint`, `stylelint` | less, css | `npm i -D stylelint` |
+| `xmllint` | `xmllint`, else PHP with ext-dom | xml | `libxml2-utils`; needs Magento XSDs in `vendor/magento` or `lib/internal` |
+| `composer-audit` | `vendor/bin/composer`, `composer`, `composer.phar` | whole project | Composer on your `PATH` |
+
+**When they run by default:**
+
+| Tool | Default runners |
+|---|---|
+| `review_path` on a module, theme or folder | phpcs, phpstan, phpmd, eslint, stylelint, php-lint, xmllint |
+| `review_path` on the whole project (`.`) | none (pass `runners` to opt in) |
+| `review_git_diff` | phpcs, phpstan, phpmd, eslint, stylelint, php-lint, xmllint, on the changed files |
+| `run_static_analysis` | phpcs, phpstan, phpmd, eslint, composer-audit, php-lint, xmllint |
+
+A runner with no matching files in scope is skipped at once. Pass `runners: []` to skip all of them.
+Each runner reports one status: `ok`, `not-installed`, `failed`, `timeout` or `skipped`.
+
+---
 
 ## Tools
 
-`detect_magento_project`, `get_project_context`, `list_custom_modules`, `detect_frontend_stack`, `review_file`, `review_path`, `review_git_diff`, `run_static_analysis`, `get_review_checklist`, `list_review_rules`, `format_review_report`. Resources: `magento-review://checklist`, `magento-review://checklist/{C01..C30}`, `magento-review://rules`. See `docs/architecture.md`.
+Twelve tools. Every tool except `format_review_report` also accepts an optional `projectRoot`.
+
+### Review tools (start here)
+
+| Tool | Use it for |
+|---|---|
+| `review_path` | A module (`app/code/Vendor/Module`), theme, folder, or the whole project (`.` = app/code, app/design, config and infrastructure files). |
+| `review_git_diff` | Only what changed: working tree (default), staged, or against a base ref. |
+| `review_file` | One file of any supported type. |
+| `format_review_report` | Renders the final four-section report. Call it once, at the end. |
+
+The three review tools return everything a review needs in one call: project context, frontend stack,
+MSI, findings grouped per file with the evidence line, analyzer results and the relevant AI-guided
+checklist items. There is no need to call the context tools first.
+
+<details>
+<summary><b><code>review_path</code> parameters</b></summary>
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `paths` | `["."]` | Paths relative to the project root. |
+| `runners` | see [defaults](#external-analyzers-optional) | External analyzers to run; `[]` skips them. |
+| `checklist` | `true` | Append the AI-guided checks relevant to this scope. |
+| `maxFiles` | `3000` | Upper limit on files walked (max 20000). |
+| `includeVendor` | `false` | Also scan `vendor/` when a path includes it. |
+| `maxFindings` | `300` | Findings to include, highest severity first (max 5000). |
+| `format` | `markdown` | `markdown` evidence report, or `json` raw findings. |
+
+</details>
+
+<details>
+<summary><b><code>review_git_diff</code> parameters</b></summary>
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `base` | none | Base ref or range, e.g. `origin/develop` or `origin/main...HEAD`. Invalid refs are rejected. |
+| `staged` | `false` | Review the index instead of the working tree. |
+| `includeUntracked` | `true` | Include new, untracked files (working-tree mode only). |
+| `onlyChangedLines` | `true` | Keep findings on added or changed lines and new files only. Set `false` to see everything in the changed files. |
+| `paths` | `[]` | Limit to these paths. |
+| `runners`, `checklist`, `maxFindings`, `format` | as `review_path` | |
+
+</details>
+
+<details>
+<summary><b><code>review_file</code> parameters</b></summary>
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `filePath` | required | Path relative to the project root. |
+| `projectChecks` | `true` | Also run cross-file checks for this file (class/plugin resolution, conflicts, ACL references). |
+| `format` | `markdown` | `markdown` or `json`. |
+
+Supported: PHP, phtml, XML (di, events, routes, webapi, acl, db_schema, layout, ui_component, system,
+crontab, queue and more), JS, `requirejs-config.js`, LESS/CSS, GraphQL schema, `composer.json`,
+Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are refused.
+
+</details>
+
+<details>
+<summary><b><code>format_review_report</code> input</b></summary>
+
+| Field | Meaning |
+|---|---|
+| `title`, `scope` | Optional report title (e.g. "Vendor_Module Review Report") and what was reviewed. |
+| `findings[]` | Verified findings only: `severity` (`critical`, `high`, `medium`, `low`, `good`), `title`, `file`, `line`, `endLine`, `status` (`implemented`, `partial`, `missing`), `issue`, `impact`, `fix`. |
+| `assessment` | `architecture`, `security`, `codeQuality`, `testCoverage`, `documentation`, `productionReadiness`, each a `rating` (`good`, `fair`, `weak`, `poor`, `not-assessed`) and a one-line `summary`. |
+| `roadmap[]` | `priority` (`P0`–`P3`), `item`, `benefit`, optional `status`. |
+| `nextSteps[]` | Actions in implementation order; the first 5 are shown. |
+
+</details>
+
+### Analysis and lookup tools
+
+| Tool | What it returns |
+|---|---|
+| `run_static_analysis` | Only external analyzer results, for a tool set other than the defaults. Takes `tools`, `paths`, `phpstanLevel` (0–10), `maxFindings`, `format`. |
+| `get_review_checklist` | The checklist, filtered by `category` (C01–C30, a number or part of the title such as "security" or "Hyvä"), `fileTypes` and `mode` (`automated`, `tool`, `ai`). |
+| `list_review_rules` | Every built-in rule with id, severity, file types and the checklist items it covers; filter by `fileType`. |
+
+### Context tools
+
+| Tool | What it returns |
+|---|---|
+| `get_server_info` | Running version, server file, Node.js version, project root and where it came from. |
+| `detect_magento_project` | Edition hints, PHP constraints, Composer packages and project markers. Does not read `env.php`. |
+| `get_project_context` | Project details plus frontend stack, review profile and checklist statistics. |
+| `list_custom_modules` | Modules under `app/code` that contain `registration.php`. |
+| `detect_frontend_stack` | Hyvä/Alpine.js, Luma (RequireJS/Knockout), Breeze or PWA Studio per theme, Hyvä version and MSI presence. |
+
+---
+
+## Resources and prompt
+
+| URI / name | Content |
+|---|---|
+| `magento-review://checklist` | The full 30-category checklist as Markdown. |
+| `magento-review://checklist/{C01..C30}` | One category. |
+| `magento-review://rules` | The built-in rule catalogue. |
+| Prompt `magento_code_review` | A full review of `target` (default: the whole project), with optional `focus` such as "security, MSI", answered in the standard report. |
+
+---
+
+## Skills and the Cursor rule
+
+Skills are instructions that load when a request matches. `magento-code-review` is the main entry
+point; the others focus a review on one area. Each keeps short reference notes in its `references/`
+folder, checked against the Adobe Commerce and Hyvä documentation with the sources listed, and reads
+them only when a review needs them.
+
+| Skill | Focus |
+|---|---|
+| `magento-code-review` | **Start here.** Any review: project, module, folder, theme, file, or a diff. |
+| `magento-review-report` | The fixed four-section final answer through `format_review_report`. |
+| `magento-architecture` | Module boundaries, service contracts, DI, factories, proxies, preferences, virtual types, plugins, observers. |
+| `magento-security` | Escaping and XSS, CSP, SQL from input, CSRF/form keys, admin ACL, web API access, file paths, SSRF, unserialize. |
+| `magento-performance` | Full page cache breakers, cache tags, private content, GraphQL cache, N+1 loads, unpaged collections, EAV loading. |
+| `magento-database` | Declarative schema, whitelist, data and schema patches, query builder use. |
+| `magento-api-review` | REST, SOAP and GraphQL: `webapi.xml` access, service interfaces, schema and resolvers. |
+| `magento-xml-review` | Magento XML parsed and validated against the real XSD. |
+| `magento-frontend-review` | Per stack: Hyvä (Alpine.js, Tailwind, CSP), Luma (RequireJS, mixins, Knockout), templates and escaping. |
+| `magento-msi` | Source items vs salable quantity, reservations, stock and sales-channel resolution. |
+| `magento-scalability` | Cron groups, locks, message queues and consumers, shared cache and sessions for multi-node setups. |
+| `magento-testing` | Unit, integration and API functional tests, fixtures, MFTF. |
+| `magento-devops-review` | Composer, `config.php`, production mode, build and deploy steps, infrastructure files. |
+
+Cursor also gets `rules/magento-review.mdc`, applied in every chat. It tells the agent to make one
+evidence call, verify findings in the code, judge frontend files by their own stack, never open
+secret files, not edit during a review, and end with `format_review_report`.
+
+---
+
+## Example
+
+A small module with a controller that builds SQL from `$_GET`. The agent calls
+`review_path` with `paths: ["app/code/Acme/Demo"]`. The evidence it receives (trimmed):
+
+```markdown
+# Automated Review Evidence
+
+**Scope:** app/code/Acme/Demo: 3 file(s)
+**Project:** Magento (edition not determined) · **Frontend:** luma · **MSI:** not detected
+**Files:** php 2 · xml 1
+
+## Candidate findings (13 hits in 13 groups: 🟠 high 1 · 🟡 medium 3 · 🔵 low 9)
+
+| # | Sev | Where | Rule · Finding | Evidence |
+|---|-----|-------|----------------|----------|
+| 1 | 🟠 | `app/code/Acme/Demo/Controller/Index/Index.php:12` | `MAGENTO.DB.SQL_INJECTION` SQL built with concatenated or interpolated variables (verify) | `...fetchAll("SELECT * FROM sales_order WHERE entity_id = " . $id);` |
+| 3 | 🟡 | `app/code/Acme/Demo/Controller/Index/Index.php:10` | `MAGENTO.PHP.OBJECT_MANAGER` Direct ObjectManager usage detected (verify) | `$resource = ObjectManager::getInstance()->get(...);` |
+| … | | | | |
+
+> vendor/ not found: references to Magento core classes were not verified (only custom code).
+
+Project root used: /var/www/magento (from server folder)
+```
+
+The agent opens `Index.php`, confirms the injection (raising it to critical because the value comes
+straight from the request), keeps the ObjectManager finding, and calls `format_review_report`. The
+user sees:
+
+```markdown
+# Acme_Demo Review Report
+
+**Scope:** app/code/Acme/Demo
+
+**Legend:** 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good
+
+## 1. Review Findings
+
+### 1. SQL injection in order lookup
+
+**Severity :** 🔴 Critical
+**File :** `app/code/Acme/Demo/Controller/Index/Index.php:12`
+**Issue / Gap :** Request value $id is concatenated into a raw SQL query.
+**Impact :** Any visitor can read or alter sales data.
+**Recommended Fix :** Use the select builder with a bound parameter, or a repository.
+
+### 2. ObjectManager used directly
+...
+
+**Totals:** 🔴 Critical: 1 · 🟡 Medium: 1
+
+## 2. Overall Assessment
+
+| Metric | Result |
+|--------|--------|
+| Architecture | ⚪ Not assessed |
+| Security | 🔴 Poor — Unparameterised SQL on a public route. |
+| ...
+
+## 3. Roadmap Recommendations
+
+| Priority | Feature / Improvement | Expected Benefit |
+|----------|-----------------------|------------------|
+| 🔴 P0 | Parameterise all SQL | Closes the injection path |
+
+## 4. Next Steps
+
+1. Fix the SQL injection in Index.php
+2. Replace ObjectManager with constructor injection
+
+⏱️ **Review time:** 1m 25s
+
+---
+
+🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**
+_Clean code. Secure checkout. Happy customers._ 🛒✨
+```
+
+---
+
+## The review report
+
+`format_review_report` always produces the same layout, so reports are easy to compare between
+modules, sprints and reviewers.
+
+| Section | Content |
+|---|---|
+| **1. Review Findings** | One block per finding: title, Severity, File (`path:line` or a range), Issue / Gap, Impact, Recommended Fix, then totals per severity. Sorted by severity; duplicates merged. |
+| **2. Overall Assessment** | Architecture, Security, Code Quality, Test Coverage, Documentation and Production Readiness, each rated Good, Fair, Weak, Poor or Not assessed with a one-line reason. |
+| **3. Roadmap Recommendations** | P0–P3 items with the expected benefit, sorted by priority, duplicates dropped. |
+| **4. Next Steps** | Up to five actions in the order to do them. |
+| **Review time** | From the first tool call of the review to the report. The clock restarts after each report or after 15 minutes without a tool call. |
+| **Footer** | A fixed closing line. Agents are told to return the report unchanged and add nothing after it. |
+
+Severity: 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good. A finding about a feature can also
+carry a status: Implemented, Partial or Missing.
+
+---
+
+## Checklist coverage
+
+The checklist has 30 categories and 755 checks. Each check is marked by how it is covered:
+
+- 🤖 **Rule-assisted (466):** a built-in rule flags candidates; the agent confirms them.
+- 🧰 **Tool-assisted (32):** needs an external analyzer.
+- 🧠 **AI-guided (257):** no reliable static rule exists (business logic, checkout, MSI salability);
+  the checklist tells the agent what to read and check.
+
+<details>
+<summary><b>All 30 categories</b></summary>
+
+| ID | Category | Checks | 🤖 | 🧰 | 🧠 |
+|----|----------|-------:|---:|---:|---:|
+| C01 | PHP coding standards and syntax | 21 | 13 | 8 | 0 |
+| C02 | Magento architecture and design patterns | 22 | 14 | 0 | 8 |
+| C03 | Dependency Injection (DI) | 18 | 14 | 1 | 3 |
+| C04 | Database and collection operations | 24 | 16 | 0 | 8 |
+| C05 | Models, Resource Models and Repositories | 17 | 5 | 0 | 12 |
+| C06 | Controllers and API implementation | 19 | 15 | 0 | 4 |
+| C07 | Exception handling and logging | 11 | 8 | 0 | 3 |
+| C08 | Plugins, Observers and Events | 25 | 16 | 1 | 8 |
+| C09 | Cron Jobs, Queues and Consumers | 22 | 11 | 0 | 11 |
+| C10 | GraphQL and REST API | 27 | 19 | 0 | 8 |
+| C11 | Security and vulnerability audit | 58 | 56 | 1 | 1 |
+| C12 | XML syntax and structural validation | 16 | 12 | 4 | 0 |
+| C13 | di.xml | 17 | 16 | 0 | 1 |
+| C14 | events.xml | 8 | 8 | 0 | 0 |
+| C15 | routes.xml, webapi.xml and acl.xml | 15 | 13 | 0 | 2 |
+| C16 | Layout XML and UI component XML | 26 | 13 | 1 | 12 |
+| C17 | Other Magento XML configuration | 22 | 17 | 5 | 0 |
+| C18 | JavaScript coding standards | 23 | 10 | 7 | 6 |
+| C19 | RequireJS implementation | 18 | 15 | 0 | 3 |
+| C20 | UI Components and KnockoutJS | 16 | 5 | 0 | 11 |
+| C21 | JavaScript security | 16 | 15 | 0 | 1 |
+| C22 | JavaScript performance | 26 | 17 | 0 | 9 |
+| C23 | Hyvä and Alpine.js | 23 | 11 | 0 | 12 |
+| C24 | LESS and CSS coding standards | 28 | 13 | 2 | 13 |
+| C25 | PHTML, HTML and templates | 26 | 19 | 0 | 7 |
+| C26 | Theme and frontend architecture | 21 | 11 | 0 | 10 |
+| C27 | Database schema and setup scripts | 22 | 10 | 0 | 12 |
+| C28 | Indexing, cache and performance | 43 | 24 | 0 | 19 |
+| C29 | Magento-specific business functionality | 71 | 12 | 0 | 59 |
+| C30 | Composer, module configuration and infrastructure | 54 | 38 | 2 | 14 |
+
+</details>
+
+Browse it in your client with `get_review_checklist` or the `magento-review://checklist` resource.
+
+---
+
+## Safety and privacy
+
+- **Read-only.** The server never writes, moves or deletes project files. The skills and rule also
+  tell the agent not to edit during a review unless you ask for fixes.
+- **Secrets are never read.** `app/etc/env.php`, `auth.json`, `.env` / `.env.*` and key files
+  (`*.pem`, `*.key`, `*.p12`, `*.pfx`) are skipped by every scan and refused by `review_file`. If one is
+  tracked in Git, the report says where it is, never its value. Secret-looking values in evidence
+  lines are masked.
+- **Path guard.** Every path is resolved inside the project root; anything outside is refused.
+- **No shell.** External analyzers run through `execFile` with a timeout and an output limit, and only
+  when a review asks for them.
+- **No LLM or cloud calls.** The server sends nothing anywhere. The only tool that reaches the network
+  is `composer audit`, when you run it, to fetch security advisories.
+
+---
+
+## Limitations
+
+- **Rules find candidates, not verdicts.** Results marked "(verify manually)" are patterns that need
+  context; the report should only contain what the agent confirmed.
+- **Without `vendor/`** the server cannot verify references to Magento core classes, and XSD
+  validation is skipped. The evidence says so instead of reporting a clean result.
+- **Analyzers run where the server runs.** If PHP and Composer only exist inside a Docker or DDEV
+  container, the PHP analyzers report `not-installed` on the host. The built-in rules still run.
+- **Whole-project reviews skip analyzers by default** to stay fast on large codebases. Review a
+  module or pass `runners` to include them.
+- **Large files** above `MAGENTO_MAX_FILE_BYTES` are skipped.
+
+---
+
+## Troubleshooting
+
+**The result says `Project root used: … (not a Magento project …)` or a path is not found.**
+The editor did not share its workspace and the server was started outside the project. Ask the agent
+to call the tool again with `projectRoot` set to the absolute path of your project, or set
+`MAGENTO_PROJECT_ROOT` in the server's `env`.
+
+**`MAGENTO_PROJECT_ROOT contains an unexpanded variable` on stderr.**
+Your client passed a placeholder such as `${workspaceFolder}` literally. Cursor expands it only in a
+project's own `.cursor/mcp.json`. Remove the variable; the server falls back to the editor workspace.
+
+**An analyzer shows `not-installed`.**
+Install it in the project (`vendor/bin`, `node_modules/.bin`) or on your `PATH`, using the hints in
+[External analyzers](#external-analyzers-optional). Nothing else needs to change.
+
+**`xmllint` shows `skipped: Magento XSD files not found`.**
+Run `composer install` so that `vendor/magento` exists. Built-in structural XML checks still ran.
+
+**An analyzer shows `timeout`.**
+Raise `MAGENTO_RUNNER_TIMEOUT_MS`, or review a smaller path.
+
+**`review_file` says the file "holds secrets and is never read".**
+That is by design for `env.php`, `auth.json`, `.env` and key files.
+
+**Cursor lists the server twice, or tools run twice.**
+You have both the Cursor plugin and a `.cursor/mcp.json` entry. Keep one.
+
+**Claude Code does not start the server.**
+Run `/mcp` and accept the prompt to trust the project folder. Plugin MCP servers do not start in an
+untrusted folder.
+
+**The agent keeps checking processes or environment variables to find the project.**
+It does not need to: every tool prints the root it used. Start a new chat; the tool descriptions and
+the rule tell the agent to pass `projectRoot` instead.
+
+---
+
+## Check which version is running
+
+Ask the agent: **"Call get_server_info from magento-review"**. It answers with the running
+`version`, the `serverFile` it runs from, the Node.js version and the project root. This works the
+same in every client.
+
+From a terminal:
+
+```bash
+# Cursor local plugin copy
+grep -m1 '"version"' ~/.cursor/plugins/local/magento2-code-review-agent/.cursor-plugin/plugin.json
+# Claude Code plugin cache
+claude plugin list
+# Any running server process and the file it runs
+ps -eo pid,args | grep '[m]agento-review-mcp'
+# Latest version on npm
+npm view magento2-code-review-agent version
+```
+
+---
 
 ## Development
 
 ```bash
 npm install
-npm run build      # TypeScript to dist/
-npm run bundle     # one self-contained server/magento-review-mcp.mjs for the plugins
+npm run build        # TypeScript to dist/
+npm run bundle       # one self-contained server/magento-review-mcp.mjs for the plugins
+npm run typecheck
 npm test
+npm run dev          # run the server from source with tsx
 claude plugin validate .
 ```
 
-Run `npm run bundle` after every change under `src/` and commit `server/magento-review-mcp.mjs`, because both plugins run that file. `npm test` fails when the bundle's version does not match `package.json`. When you release, raise `version` in `package.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json` and `src/index.ts` together: Claude Code keeps users on the version in `plugin.json` until it changes.
+- Run `npm run bundle` after every change under `src/` and commit `server/magento-review-mcp.mjs`:
+  both plugins run that file.
+- `tests/packaging.test.ts` checks the manifests, that the bundle's version matches `package.json`,
+  the skills' frontmatter, that every reference note is linked from its `SKILL.md`, that links
+  resolve, and that notes stating Magento or Hyvä facts cite official sources.
+- **Releasing:** raise `version` together in `package.json`, `package-lock.json`,
+  `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json` and `src/version.ts`, then run
+  `npm run bundle`. Claude Code keeps users on the version in `plugin.json` until it changes.
+- **What to commit:** everything except `node_modules/` and `dist/`. `.gitignore` already excludes
+  those, plus `.env` files, `auth.json` and editor files.
 
-## What to commit
-
-Commit everything except `node_modules/` and `dist/` (both are rebuilt locally). That includes `server/magento-review-mcp.mjs`: both plugins run it, so it must be in the repository. `.gitignore` already excludes dependencies, build output, `.env` files, `auth.json` and editor files.
-
-## Layout
+### Layout
 
 ```text
 .claude-plugin/plugin.json        Claude Code plugin manifest (declares the MCP server)
 .claude-plugin/marketplace.json   Claude Code marketplace with this one plugin
 .cursor-plugin/plugin.json        Cursor plugin manifest
-mcp.json                          Cursor plugin MCP server
+mcp.json                          Cursor plugin MCP server entry
 rules/magento-review.mdc          Cursor rule
 skills/<name>/SKILL.md            Skills shared by both editors
 skills/<name>/references/         Reference notes each skill loads on demand
 server/magento-review-mcp.mjs     Bundled MCP server (generated by npm run bundle)
-src/, tests/, docs/               Source, tests and design notes
+src/core/                         Config, project root, file walk, frontend detection, PSR-4, Git, runners
+src/analyzers/                    PHP, phtml, JS, LESS/CSS, GraphQL, XML, project-file and cross-file rules
+src/checklist/                    The 30-category checklist and its rule mapping
+src/report/                       Evidence output and the four-section report
+src/tools/register.ts             MCP tools, resources and prompt
+tests/, docs/                     Tests and design notes (docs/architecture.md, docs/roadmap.md)
 ```
+
+---
 
 ## License
 
-MIT
+MIT. Built by [Rohan Hapani](https://rohanhapani.com/).

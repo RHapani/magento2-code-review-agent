@@ -28301,6 +28301,9 @@ var reviewReportShape = {
   nextSteps: external_exports.array(external_exports.string().min(1)).optional().describe("Top actions in implementation order; only the first 5 are shown")
 };
 
+// src/version.ts
+var VERSION = "0.6.4";
+
 // src/tools/register.ts
 function result(data) {
   return { content: [{ type: "text", text: JSON.stringify(data) }] };
@@ -28389,6 +28392,21 @@ function withProjectRoot(server, config2, ready = async () => {
 function registerTools(rawServer, config2, ready) {
   const clock = new ReviewClock();
   const server = withProjectRoot(rawServer, config2, ready, clock);
+  server.registerTool(
+    "get_server_info",
+    {
+      title: "Get Server Info",
+      description: "Show which magento-review MCP server is running: its version, the server file it runs from, the Node.js version and the project root. Use when the user asks which version is running."
+    },
+    async () => result({
+      name: "magento2-code-review-agent",
+      version: VERSION,
+      serverFile: process.argv[1] ?? "unknown",
+      node: process.version,
+      projectRoot: config2.projectRoot,
+      rootSource: config2.rootSource
+    })
+  );
   server.registerTool(
     "detect_magento_project",
     {
@@ -28636,9 +28654,6 @@ function syncRootsFromClient(server, config2, timeoutMs = 3e3) {
   server.setNotificationHandler(RootsListChangedNotificationSchema, async () => refresh());
   return () => Promise.race([pending, new Promise((r) => setTimeout(r, timeoutMs).unref())]);
 }
-
-// src/version.ts
-var VERSION = "0.6.4";
 
 // src/index.ts
 async function main() {
