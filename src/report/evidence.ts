@@ -14,6 +14,7 @@ import type { ProjectSummary } from "../core/project.js";
 import type { ReviewFinding } from "../analyzers/types.js";
 import type { ReviewResult } from "../engine.js";
 import { cell } from "./format.js";
+import { TOPICS, mandatoryTopics, type ReviewTopic } from "../checklist/topics.js";
 
 const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 const SEVERITY_ICON: Record<string, string> = { critical: "🔴", high: "🟠", medium: "🟡", low: "🔵", info: "🔵" };
@@ -89,7 +90,7 @@ export interface RelevantChecks {
   skipped: string[];
 }
 
-export function relevantAiChecks(r: Pick<ReviewResult, "kinds" | "facets" | "frontend">): RelevantChecks {
+export function relevantAiChecks(r: Pick<ReviewResult, "kinds" | "facets" | "frontend">, topic?: ReviewTopic): RelevantChecks {
   const kinds = new Set(Object.keys(r.kinds));
   if (kinds.has("xml")) kinds.add("php");
   const facets = new Set(r.facets);
@@ -98,6 +99,7 @@ export function relevantAiChecks(r: Pick<ReviewResult, "kinds" | "facets" | "fro
   const categories: RelevantChecks["categories"] = [];
   for (const c of CHECKLIST) {
     if (!c.kinds.some(k => kinds.has(k))) continue;
+    if (topic && !topic.categories.includes(c.id)) continue;
     if (hyvaOnly && LUMA_ONLY.has(c.id)) {
       skipped.push(`${c.id} ${c.title} (Hyvä frontend: no RequireJS/Knockout rules)`);
       continue;
@@ -116,6 +118,55 @@ export function relevantAiChecks(r: Pick<ReviewResult, "kinds" | "facets" | "fro
   return { categories, skipped };
 }
 
+// ---------- Mandatory topic checks (DB01–DB21, ...) ----------
+
+/** Topics whose mandatory checks this review must answer (the focus topic, or every full-review topic that applies). */
+export function requiredTopics(r: Pick<ReviewResult, "kinds"> & { facets?: string[] }, opts: { topic?: ReviewTopic; databaseChecks?: boolean } = {}): ReviewTopic[] {
+  if (opts.databaseChecks === false) return [];
+  return mandatoryTopics(Object.keys(r.kinds), opts.topic, r.facets ?? []);
+}
+
+/** Whether a review result must carry the mandatory database checks. */
+export function needsDatabaseChecks(r: Pick<ReviewResult, "kinds">, enabled = true): boolean {
+  return requiredTopics(r, { databaseChecks: enabled }).some(t => t.id === "database");
+}
+
+/** Every check of a topic with the rule hits found in this scope. */
+export function topicCheckStatus(topic: ReviewTopic, r: Pick<ReviewResult, "findings">) {
+  const counts = new Map<string, number>();
+  for (const f of r.findings) counts.set(f.ruleId, (counts.get(f.ruleId) ?? 0) + 1);
+  return topic.checks.map(c => ({
+    id: c.id,
+    text: c.text,
+    verify: c.verify,
+    hits: Object.fromEntries(c.rules.filter(id => counts.has(id)).map(id => [id, counts.get(id)!])) as Record<string, number>
+  }));
+}
+
+/** Database checks with their rule hits (kept for callers that only need DB01–DB21). */
+export function databaseCheckStatus(r: Pick<ReviewResult, "findings">) {
+  return topicCheckStatus(TOPICS.find(t => t.id === "database")!, r);
+}
+
+function renderTopicChecks(topic: ReviewTopic, r: ReviewResult): string[] {
+  const first = topic.checks[0]?.id ?? "";
+  const last = topic.checks[topic.checks.length - 1]?.id ?? "";
+  const out = [
+    `## ${topic.icon} Mandatory ${topic.label.toLowerCase()} (${topic.checks.length}) — check every one`,
+    "",
+    `Highest priority. Rule hits are only candidates: read the code in scope for each check, report every violation as a finding, then pass \`mandatoryChecks\` with a verdict for ALL ids ${first}–${last} (pass | issue | not-applicable) to format_review_report. The report is refused while any id is missing.`,
+    ""
+  ];
+  for (const c of topicCheckStatus(topic, r)) {
+    const hits = Object.entries(c.hits);
+    const n = hits.reduce((a, [, x]) => a + x, 0);
+    const flag = n ? `🔎 ${n} rule hit${n > 1 ? "s" : ""} (${hits.map(([id, x]) => `${id} ×${x}`).join(", ")})` : "no rule hit";
+    out.push(`- **${c.id}** ${c.text}. ${flag}. Verify: ${c.verify}`);
+  }
+  out.push("");
+  return out;
+}
+
 // ---------- Renderers ----------
 
 function contextLine(r: ReviewResult, project?: ProjectSummary): string {
@@ -131,12 +182,17 @@ function contextLine(r: ReviewResult, project?: ProjectSummary): string {
 export interface EvidenceOptions {
   maxRows: number;
   checklist: boolean;
+  /** List the mandatory checks (default true whenever PHP/PHTML/XML is in scope). */
+  databaseChecks?: boolean;
+  /** Focused review: only this topic's findings, checklist and mandatory checks. */
+  topic?: ReviewTopic;
   project?: ProjectSummary;
   note: string;
 }
 
 export function renderEvidence(r: ReviewResult, opts: EvidenceOptions): string {
   const out: string[] = ["# Automated Review Evidence", "", `**Scope:** ${r.scope}`, contextLine(r, opts.project)];
+  if (opts.topic) out.push(`**Focus:** ${opts.topic.title} only (topic \`${opts.topic.id}\`). Findings and checks of other areas are left out; title the report and its scope accordingly and mark unrelated assessment metrics not-assessed.`);
   const kinds = Object.entries(r.kinds).map(([k, n]) => `${k} ${n}`).join(" · ");
   out.push(`**Files:** ${kinds || "none"}${r.facets.length ? ` · **Contains:** ${r.facets.join(", ")}` : ""}`);
   if (r.runnerResults.length) out.push(`**External analyzers:** ${r.runnerResults.map(x => `${x.tool} ${x.status === "ok" ? `✓ ${x.findings.length}` : `— ${x.status}`}`).join(" · ")}`);
@@ -176,8 +232,10 @@ export function renderEvidence(r: ReviewResult, opts: EvidenceOptions): string {
     out.push("");
   }
 
+  for (const t of requiredTopics(r, opts)) out.push(...renderTopicChecks(t, r));
+
   if (opts.checklist) {
-    const rc = relevantAiChecks(r);
+    const rc = relevantAiChecks(r, opts.topic);
     if (rc.categories.length) {
       const n = rc.categories.reduce((a, c) => a + c.items.length, 0);
       out.push(
@@ -207,7 +265,7 @@ export function jsonEvidence(r: ReviewResult, opts: EvidenceOptions) {
     const f = r.findings.find(x => x.ruleId === g.ruleId);
     if (f) rules[g.ruleId] = { impact: f.explanation, fix: f.recommendation };
   }
-  const rc = opts.checklist ? relevantAiChecks(r) : undefined;
+  const rc = opts.checklist ? relevantAiChecks(r, opts.topic) : undefined;
   return {
     scope: r.scope,
     project: opts.project,
@@ -219,6 +277,13 @@ export function jsonEvidence(r: ReviewResult, opts: EvidenceOptions) {
     hiddenGroups: groups.length - shown.length,
     rules,
     runners: r.runnerResults.map(x => ({ tool: x.tool, status: x.status, findings: x.findings.length, ...(x.status === "ok" ? {} : { message: x.message }) })),
+    focus: opts.topic ? { topic: opts.topic.id, title: opts.topic.title, note: "Only this topic was reviewed." } : undefined,
+    mandatoryChecks: requiredTopics(r, opts).map(t => ({
+      topic: t.id,
+      label: t.label,
+      instruction: "Check every id; pass mandatoryChecks with a verdict for all of them to format_review_report.",
+      checks: topicCheckStatus(t, r)
+    })),
     aiChecks: rc?.categories.map(c => ({ category: `${c.category.id} ${c.category.title}`, items: c.items.map(i => `${i.id} ${i.text}`) })),
     skippedCategories: rc?.skipped,
     notes: [...r.notes, opts.note]

@@ -22,6 +22,12 @@ const assessmentEntry = z.object({
   summary: z.string().describe("One-line justification")
 });
 
+const verdict = z.object({
+  id: z.string().regex(/^[A-Z]{2,5}\d{2}$/).describe("Mandatory check id from the evidence, e.g. DB01"),
+  status: z.enum(["pass", "issue", "not-applicable"]).describe("issue = at least one finding above covers it; not-applicable = the scope has no code of that kind"),
+  note: z.string().optional()
+});
+
 export const reviewReportShape = {
   title: z.string().optional().describe("Report title, e.g. 'Vendor_Module Review Report'"),
   scope: z.string().optional().describe("What was reviewed"),
@@ -46,5 +52,10 @@ export const reviewReportShape = {
       })
     )
     .optional(),
-  nextSteps: z.array(z.string().min(1)).optional().describe("Top actions in implementation order; only the first 5 are shown")
+  nextSteps: z.array(z.string().min(1)).optional().describe("Top actions in implementation order; only the first 5 are shown"),
+  mandatoryChecks: z
+    .array(verdict)
+    .optional()
+    .describe("REQUIRED after any review whose evidence lists mandatory checks (DB01–DB21 in every PHP/PHTML/XML review, or the focus topic's checks): one verdict for EVERY listed id. The report is refused while any id is missing."),
+  databaseChecks: z.array(verdict).optional().describe("Older name for mandatoryChecks; prefer mandatoryChecks.")
 };

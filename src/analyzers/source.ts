@@ -244,7 +244,7 @@ export function functionBlocks(bare: string, starts = lineIndex(bare)): Block[] 
   return out;
 }
 
-/** Ranges (offsets) of loop bodies: foreach / for / while / do, plus JS array iteration callbacks. */
+/** Ranges (offsets) of loop bodies: foreach / for / while / do, plus PHP array_map/array_walk/... and JS array iteration callbacks. */
 export function loopRanges(bare: string, lang: Lang): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   const re = /\b(foreach|for|while)\s*\(/g;
@@ -270,6 +270,15 @@ export function loopRanges(bare: string, lang: Lang): Array<[number, number]> {
     const open = m.index + m[0].length - 1;
     const close = matchBracket(bare, open);
     if (close > 0) out.push([open, close]);
+  }
+  if (lang === "php" || lang === "phtml") {
+    // Callbacks run once per element: array_map(fn ($id) => $repo->getById($id), $ids) is a loop too.
+    const iter = /\b(array_map|array_walk|array_walk_recursive|array_filter|array_reduce|usort|uasort|uksort)\s*\(|->(walk|each)\s*\(/g;
+    while ((m = iter.exec(bare))) {
+      const parenOpen = m.index + m[0].length - 1;
+      const parenClose = matchBracket(bare, parenOpen);
+      if (parenClose > 0 && /\b(function|fn)\s*\(|\[\s*\$this\s*,/.test(bare.slice(parenOpen, parenClose))) out.push([parenOpen, parenClose]);
+    }
   }
   if (lang === "js") {
     const iter = /\.(forEach|map|each|filter|reduce|some|every)\s*\(/g;

@@ -61,6 +61,36 @@ export interface ReviewReport {
   assessment?: Assessment;
   roadmap?: RoadmapItem[];
   nextSteps?: string[];
+  /** Verdict for every mandatory check of the review's topics (DB01–DB21, ...). */
+  mandatoryChecks?: CheckVerdict[];
+  /** Older name for mandatoryChecks; both are read. */
+  databaseChecks?: CheckVerdict[];
+}
+
+export interface CheckVerdict {
+  id: string;
+  status: "pass" | "issue" | "not-applicable";
+  note?: string;
+}
+export type DatabaseCheckVerdict = CheckVerdict;
+
+/** A group of mandatory checks shown as one summary line (one per topic). */
+export interface CheckGroup {
+  icon: string;
+  label: string;
+  ids: string[];
+}
+
+/** One line per topic, e.g. "🛢️ **Database query checks:** 21/21 checked · 2 with issues (DB01, DB18) · 3 not applicable". */
+export function checkSummaryLine(group: CheckGroup, verdicts: CheckVerdict[]): string | undefined {
+  const own = verdicts.filter(v => group.ids.includes(v.id));
+  if (!own.length) return undefined;
+  const checked = new Set(own.map(c => c.id)).size;
+  const issues = [...new Set(own.filter(c => c.status === "issue").map(c => c.id))].sort();
+  const na = new Set(own.filter(c => c.status === "not-applicable").map(c => c.id)).size;
+  const parts = [`${checked}/${group.ids.length} checked`, issues.length ? `${issues.length} with issues (${issues.join(", ")})` : "no issues"];
+  if (na) parts.push(`${na} not applicable`);
+  return `${group.icon} **${group.label}:** ${parts.join(" · ")}`;
 }
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
@@ -266,6 +296,8 @@ export function formatDuration(ms: number): string {
 export interface RenderOptions {
   /** Time from the first review tool call to the report, in milliseconds. Omitted when unknown. */
   durationMs?: number;
+  /** Mandatory check groups (one per topic) for the summary lines; verdicts for other ids are not shown. */
+  checkGroups?: CheckGroup[];
 }
 
 export function renderReviewReport(report: ReviewReport, options: RenderOptions = {}): string {
@@ -278,6 +310,11 @@ export function renderReviewReport(report: ReviewReport, options: RenderOptions 
   out.push(...renderAssessment(report.assessment));
   out.push(...renderRoadmap(report.roadmap));
   out.push(...renderNextSteps(report.nextSteps));
+  const verdicts = [...(report.mandatoryChecks ?? []), ...(report.databaseChecks ?? [])];
+  for (const g of options.checkGroups ?? []) {
+    const line = checkSummaryLine(g, verdicts);
+    if (line) out.push(line, "");
+  }
   if (options.durationMs !== undefined && Number.isFinite(options.durationMs)) {
     out.push(`⏱️ **Review time:** ${formatDuration(options.durationMs)}`, "");
   }

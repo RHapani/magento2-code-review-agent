@@ -30,7 +30,7 @@ Assessment ratings: 🟢 Good · 🟡 Fair · 🟠 Weak · 🔴 Poor. Roadmap pr
 
 1. Collect evidence with one `review_path`, `review_git_diff` or `review_file` call: it includes project context, frontend stack, analyzer results and the relevant AI-guided checks.
 2. Verify the candidates and walk those checks by reading the flagged files in one batch.
-3. Call `format_review_report` with findings (each with a short `title`), assessment, roadmap and next steps (max 5).
+3. Call `format_review_report` with findings (each with a short `title`), assessment, roadmap, next steps (max 5) and `mandatoryChecks`: a verdict (`pass`, `issue`, `not-applicable`) for every mandatory database check DB01–DB21 listed in the evidence. After a PHP/PHTML/XML review the tool refuses the report until all 21 are present; it then prints one "Database query checks" summary line before the review time.
 4. Return its Markdown unchanged. After Next Steps it shows the review time (measured by the server from the first tool call) and then the closing "Thanks for using" footer: keep both word for word as the last lines, never estimate or edit the time, and do not add analyzer notes or any other text after Next Steps. Without the tool, write exactly this layout:
 
 ```markdown
@@ -74,6 +74,8 @@ Assessment ratings: 🟢 Good · 🟡 Fair · 🟠 Weak · 🔴 Poor. Roadmap pr
 1. <top action, in implementation order>
 2. ...
 (maximum 5)
+
+🛢️ **Database query checks:** 21/21 checked · <n> with issues (<ids>) · <n> not applicable
 
 ⏱️ **Review time:** <42s, or 1m 25s above a minute>
 

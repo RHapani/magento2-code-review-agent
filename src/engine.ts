@@ -78,11 +78,12 @@ const PATH_FACETS: Array<[string, RegExp]> = [
   ["theme", /^app\/design\//]
 ];
 const SOURCE_FACETS: Array<[string, RegExp]> = [
-  ["catalog", /Magento\\Catalog\\|ProductRepositoryInterface|\bcatalog_product/],
+  ["catalog", /Magento\\Catalog\\|ProductRepositoryInterface|\bcatalog_(product|category)|[pP]roductCollectionFactory|[cC]ategoryCollectionFactory/],
   ["msi", /Magento\\Inventory|StockRegistryInterface|SourceItem|Salable|CatalogInventory/],
   ["checkout", /Magento\\(Quote|Checkout)\\|\bquote_|\bcart\b/i],
   ["customer", /Magento\\Customer\\/],
   ["sales", /Magento\\Sales\\|OrderRepositoryInterface/],
+  ["api", /\bResolverInterface\b|GraphQl\\Query\\Resolver/],
   ["integration", /\\(Curl|ClientInterface|Client\\Curl)\b|GuzzleHttp|curl_init|webhook|api[_-]?key/i]
 ];
 

@@ -4,7 +4,7 @@ Magento Architect AI is a local, read-only stdio MCP server. It does not call an
 
 ## Layers
 
-- `index.ts`: starts the server (v0.6.4) and sends the review instructions.
+- `index.ts`: starts the server (v0.7.0) and sends the review instructions.
 - `core/config.ts`, `core/project.ts`: allowed project root, safe path resolution, module discovery.
 - `core/files.ts`: file-kind detection and bounded directory walk.
 - `core/frontend.ts`: detects Hyvä / Luma / Breeze / PWA per theme and per file, plus MSI.
@@ -16,7 +16,12 @@ Magento Architect AI is a local, read-only stdio MCP server. It does not call an
 - `analyzers/php-heuristics.ts`, `templates.ts`, `javascript.ts`, `styles.ts`, `graphql.ts`, `project-files.ts`: per-file rules for PHP, phtml, JS/RequireJS, LESS/CSS, GraphQL schema, composer and infrastructure files.
 - `analyzers/xml/parser.ts`, `xml/magento-xml.ts`: dependency-free XML parser with line numbers; 30 Magento XML types with root/URN checks and type-specific rules; extracts facts (classes, plugins, preferences, routes, ACL, observers...) for cross-file checks.
 - `analyzers/project.ts`: cross-file checks (class/method references, plugin rules, preference/frontName/observer conflicts, ACL, db_schema whitelist, module structure, layout templates, RequireJS map, theme overrides, indexer/mview, queues, secret files tracked in Git).
-- `checklist/source.ts`, `checklist/catalog.ts`: the 30-category checklist (755 checks), each marked 🤖 rule-assisted, 🧰 tool-assisted or 🧠 AI-guided and linked to rule ids.
+- `checklist/source.ts`, `checklist/catalog.ts`: the 30-category checklist (762 checks), each marked 🤖 rule-assisted, 🧰 tool-assisted or 🧠 AI-guided and linked to rule ids.
+- `topics/`: one folder per review topic (`topic` argument on the review tools). `topics/index.ts` is the registry, `topics/analyzers.ts` plugs each topic's rules into the PHP and XML analyzers through `analyzers/topic-hooks.ts`, `topics/types.ts` defines `ReviewTopic`.
+- `topics/database/`: everything database-specific: `index.ts` (topic definition), `checks.ts` (mandatory checks DB01–DB21, listed in every PHP/phtml/XML evidence; `format_review_report` refuses the report until each has a verdict), `php-rules.ts` (PHP/phtml database rules), `schema-rules.ts` (db_schema.xml rules). The db_schema whitelist cross-file check stays in `analyzers/project.ts`.
+- `topics/catalog-eav/`: product collections and EAV: `checks.ts` (EAV01–EAV16, reusing database rules by name), `php-rules.ts` (attribute, category, gallery and configurable-children lookups per product, SKU scans, value-table reads, custom attribute models, many EAV joins). Full reviews list it only when the `catalog` facet is in scope (`fullReviewFacets`).
+- `topics/api/`: REST/GraphQL and integrations: `checks.ts` (API01–API21), `php-rules.ts` (HTTP calls in loops and resolvers, timeouts of 0, unbounded or non-idempotent retries, payload logging, unvalidated resolver args, full data responses, generic exceptions in services), `schema-rules.ts` (sensitive schema fields through the new `GQL_TOPIC_HOOKS`, raised GraphQL query limits in di.xml). Full reviews list it when the `api`, `graphql` or `integration` facet is in scope.
+- New topic = new folder under `topics/` plus a skill under `skills/`; nothing else in the analyzers changes. `checklist/topics.ts` and `checklist/db-queries.ts` only re-export the new locations.
 - `engine.ts`: runs a review over paths or a Git diff, filters diff findings to changed lines, never reads `app/etc/env.php`, `auth.json`, `.env` or keys.
 - `tools/register.ts`: MCP tools, checklist resources and the `magento_code_review` prompt.
 - `report/*`: the four-section report (findings, assessment, roadmap, next steps), severity sorting and duplicate merging.

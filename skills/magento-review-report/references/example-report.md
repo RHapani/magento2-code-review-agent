@@ -79,6 +79,8 @@ Load this when you want to see what a complete `format_review_report` result loo
 4. Add integration tests for coupon application
 5. Generate db_schema_whitelist.json
 
+🛢️ **Database query checks:** 21/21 checked · 2 with issues (DB01, DB11) · 3 not applicable
+
 ⏱️ **Review time:** 1m 25s
 
 ---

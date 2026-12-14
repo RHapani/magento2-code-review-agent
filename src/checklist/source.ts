@@ -88,23 +88,27 @@ export const CHECKLIST_SOURCE = String.raw`
 - Validate SQL query construction. {auto:MAGENTO.DB.SQL_INJECTION,MAGENTO.DB.WHERE_CONCAT,MAGENTO.DB.HARDCODED_TABLE}
 - Prevent SQL injection. {auto:MAGENTO.DB.SQL_INJECTION,MAGENTO.DB.WHERE_CONCAT}
 - Use parameter binding for raw SQL. {auto:MAGENTO.DB.WHERE_CONCAT}
-- Avoid loading entire collections unnecessarily. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION,MAGENTO.DB.COUNT_COLLECTION}
-- Avoid loading collections inside loops. {auto:MAGENTO.DB.LOAD_IN_LOOP}
-- Avoid unnecessary getSize() calls.
+- Avoid loading entire collections unnecessarily. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION,MAGENTO.DB.COUNT_COLLECTION,MAGENTO.DB.ALL_PRODUCTS}
+- Avoid loading collections inside loops. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.DB.COUNT_IN_LOOP}
+- Avoid unnecessary getSize() calls. {auto:MAGENTO.DB.COUNT_FOR_EXISTENCE,MAGENTO.DB.COUNT_IN_LOOP}
 - Avoid repeated collection filtering.
-- Select only required fields. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES,MAGENTO.DB.SELECT_STAR}
-- Avoid unnecessary joins.
+- Select only required fields. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES,MAGENTO.DB.SELECT_STAR,MAGENTO.DB.SELECT_NO_COLUMNS}
+- Avoid unnecessary joins. {auto:MAGENTO.DB.JOIN_EAV_VALUE_TABLE,MAGENTO.EAV.MANY_ATTRIBUTE_JOINS}
 - Check proper table aliases.
-- Check indexes for frequently queried columns.
-- Check foreign keys and constraints. {auto:DB.FK_ON_DELETE}
+- Check indexes for frequently queried columns. {auto:DB.LOOKUP_COLUMN_NO_INDEX}
+- Add composite indexes when query conditions filter on several columns together.
+- Use EXPLAIN to analyze expensive custom queries.
+- Check slow query logs before deciding which indexes to add.
+- Check foreign keys and constraints. {auto:DB.FK_ON_DELETE,DB.FK_TYPE_MISMATCH}
 - Check unique constraints.
 - Check database transaction handling. {auto:MAGENTO.DB.TRANSACTION_NO_ROLLBACK}
 - Check rollback handling. {auto:MAGENTO.DB.TRANSACTION_NO_ROLLBACK}
 - Avoid unnecessary database writes. {auto:MAGENTO.DB.SAVE_IN_LOOP}
 - Avoid N+1 query problems. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.GQL.N_PLUS_ONE}
-- Verify pagination implementation. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION,GQL.SCHEMA.PAGINATION}
-- Check large catalog scalability.
-- Check query performance for EAV attributes. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES}
+- Verify pagination implementation. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION,MAGENTO.DB.SEARCH_CRITERIA_NO_PAGE,MAGENTO.DB.FETCH_UNBOUNDED,GQL.SCHEMA.PAGINATION}
+- Check large catalog scalability. {auto:MAGENTO.DB.ALL_PRODUCTS,MAGENTO.DB.JOIN_EAV_VALUE_TABLE}
+- Check query performance for EAV attributes. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES,MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE,MAGENTO.EAV.DIRECT_VALUE_TABLE_QUERY,MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP}
+- Avoid loading the same entity or running the same query more than once per request. {auto:MAGENTO.DB.REPEATED_LOAD}
 - Check store, website and customer scope handling.
 
 ## 5 | php | Magento Models, Resource Models and Repositories
@@ -113,7 +117,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Correct repository implementation.
 - Correct interface implementation. {auto:DI.PREFERENCE_TYPE_MISMATCH}
 - Correct entity loading and saving. {auto:MAGENTO.PHP.DEPRECATED_MODEL_SAVE}
-- Avoid unnecessary model reloads. {auto:MAGENTO.DB.LOAD_IN_LOOP}
+- Avoid unnecessary model reloads. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.DB.REPEATED_LOAD}
 - Avoid duplicate save operations. {auto:MAGENTO.DB.SAVE_IN_LOOP}
 - Check before/after save logic.
 - Check delete operations.
@@ -129,9 +133,9 @@ export const CHECKLIST_SOURCE = String.raw`
 ## 6 | php,xml | Controllers and API implementation
 - Correct controller interface implementation. {auto:MAGENTO.CONTROLLER.HTTP_METHOD,MAGENTO.CONTROLLER.LEGACY_ACTION}
 - Correct HTTP method usage. {auto:MAGENTO.CONTROLLER.HTTP_METHOD,WEBAPI.INVALID}
-- Correct request validation.
+- Correct request validation. {auto:MAGENTO.API.ARGS_NOT_VALIDATED}
 - Correct response handling. {auto:PHP.ECHO.OUTPUT,PHP.HEADER.NATIVE}
-- Correct status codes.
+- Correct status codes. {auto:MAGENTO.API.GENERIC_EXCEPTION}
 - Correct JSON response structure.
 - Correct API interface implementation. {auto:MAGENTO.API.MISSING_DOCBLOCK,XREF.METHOD_NOT_FOUND}
 - Proper authentication and authorization. {auto:WEBAPI.ANONYMOUS,MAGENTO.GQL.MISSING_AUTH}
@@ -144,7 +148,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Validate customer ownership of requested entities. {auto:MAGENTO.SECURITY.IDOR,WEBAPI.MINE_WITHOUT_FORCE}
 - Validate guest versus authenticated customer access. {auto:WEBAPI.ANONYMOUS}
 - Avoid trusting request parameters. {auto:PHP.MASS_ASSIGNMENT,PHP.OPEN_REDIRECT,PHP.PATH_TRAVERSAL}
-- Check API idempotency where required.
+- Check API idempotency where required. {auto:MAGENTO.API.RETRY_NON_IDEMPOTENT}
 - Avoid excessive database operations in API requests. {auto:MAGENTO.DB.LOAD_IN_LOOP}
 
 ## 7 | php,js | Exception handling and logging
@@ -154,7 +158,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Avoid exposing internal stack traces to customers. {auto:PHP.EXCEPTION.MESSAGE_EXPOSED}
 - Use Magento logger interfaces. {auto:PHP.LOG.ERROR_LOG}
 - Use appropriate log levels.
-- Avoid logging passwords, tokens, payment information or personal data. {auto:PHP.LOG.SENSITIVE_DATA}
+- Avoid logging passwords, tokens, payment information or personal data. {auto:PHP.LOG.SENSITIVE_DATA,MAGENTO.API.LOG_PAYLOAD}
 - Avoid excessive production logging.
 - Include useful context in error logs.
 - Preserve original exceptions where appropriate. {auto:PHP.EXCEPTION.LOST_PREVIOUS}
@@ -175,6 +179,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Check multiple plugins modifying the same functionality. {auto:DI.PLUGIN_SORT_ORDER,PLUGIN.NAME_OVERRIDE}
 - Check compatibility with other installed extensions. {auto:PLUGIN.NAME_OVERRIDE,DI.PREFERENCE_CONFLICT}
 - Check plugin statefulness.
+- Check database operations inside frequently executed plugins. {auto:MAGENTO.PLUGIN.DB_CALL}
 - Check method signature compatibility. {tool:phpstan}
 ### Observers
 - Validate event name. {auto:EVT.EVENT_NAME}
@@ -222,15 +227,15 @@ export const CHECKLIST_SOURCE = String.raw`
 - Check customer authentication. {auto:MAGENTO.GQL.MISSING_AUTH}
 - Check guest access. {auto:WEBAPI.ANONYMOUS}
 - Check ownership validation. {auto:WEBAPI.MINE_WITHOUT_FORCE,MAGENTO.SECURITY.IDOR}
-- Check input validation.
-- Check output data exposure.
+- Check input validation. {auto:MAGENTO.API.ARGS_NOT_VALIDATED}
+- Check output data exposure. {auto:GQL.SCHEMA.SENSITIVE_FIELD,MAGENTO.API.FULL_DATA_RESPONSE}
 - Check nullability definitions.
 - Check GraphQL type consistency.
 - Check N+1 queries. {auto:MAGENTO.GQL.N_PLUS_ONE}
 - Check batching and data loading. {auto:MAGENTO.GQL.N_PLUS_ONE}
 - Check pagination. {auto:GQL.SCHEMA.PAGINATION}
 - Check filtering and sorting.
-- Check resolver performance. {auto:MAGENTO.GQL.N_PLUS_ONE}
+- Check resolver performance. {auto:MAGENTO.GQL.N_PLUS_ONE,MAGENTO.API.HTTP_IN_RESOLVER}
 - Check mutation side effects. {auto:GQL.SCHEMA.MUTATION_CACHE}
 - Check caching behavior. {auto:GQL.SCHEMA.CACHE}
 - Check GraphQL cache identities and tags. {auto:GQL.SCHEMA.CACHE}
@@ -239,8 +244,8 @@ export const CHECKLIST_SOURCE = String.raw`
 - Check extension_attributes.xml. {auto:XREF.CLASS_NOT_FOUND}
 - Check API data interfaces. {auto:MAGENTO.API.MISSING_DOCBLOCK}
 - Check API backward compatibility.
-- Check HTTP status codes.
-- Check rate limiting and abuse protection.
+- Check HTTP status codes. {auto:MAGENTO.API.GENERIC_EXCEPTION}
+- Check rate limiting and abuse protection. {auto:GQL.QUERY_LIMITS_RAISED}
 
 ## 11 | php,phtml,js,xml | Security and vulnerability audit
 ### Input security
@@ -650,15 +655,16 @@ export const CHECKLIST_SOURCE = String.raw`
 
 ## 27 | xml,php | Database schema and setup scripts
 - Correct db_schema.xml definitions. {auto:DB.COLUMN_DEFINITION,DB.TABLE_COMMENT,XML.SCHEMA_LOCATION} {tool:xmllint}
-- Correct column types. {auto:DB.COLUMN_DEFINITION}
+- Correct column types. {auto:DB.COLUMN_DEFINITION,DB.COLUMN_TYPE_CHOICE}
 - Correct column lengths. {auto:DB.COLUMN_DEFINITION}
 - Correct nullable configurations.
 - Correct default values.
 - Correct primary keys. {auto:DB.NO_PRIMARY_KEY,DB.IDENTITY_SIGNED}
-- Correct foreign keys. {auto:DB.FK_ON_DELETE}
+- Correct foreign keys. {auto:DB.FK_ON_DELETE,DB.FK_TYPE_MISMATCH}
 - Correct unique constraints.
-- Correct indexes. {auto:XML.DUPLICATE_DEFINITION}
-- Avoid unnecessary indexes.
+- Correct indexes. {auto:XML.DUPLICATE_DEFINITION,DB.LOOKUP_COLUMN_NO_INDEX}
+- Avoid unnecessary indexes. {auto:DB.REDUNDANT_INDEX}
+- Composite indexes match multi-column query conditions. {auto:DB.REDUNDANT_INDEX}
 - Check index selectivity.
 - Check large table operations.
 - Check schema migration compatibility. {auto:MAGENTO.SETUP.LEGACY_SCRIPTS}
@@ -702,23 +708,23 @@ export const CHECKLIST_SOURCE = String.raw`
 ### Performance
 - N+1 query detection. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.GQL.N_PLUS_ONE}
 - Excessive repository calls. {auto:MAGENTO.DB.LOAD_IN_LOOP}
-- Repeated product loads. {auto:MAGENTO.DB.LOAD_IN_LOOP}
-- Repeated category loads. {auto:MAGENTO.DB.LOAD_IN_LOOP}
+- Repeated product loads. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.DB.REPEATED_LOAD,MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE}
+- Repeated category loads. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.EAV.CATEGORY_IN_LOOP}
 - Repeated configuration retrieval. {auto:MAGENTO.PERF.CONFIG_IN_LOOP}
-- Excessive EAV loading. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES}
+- Excessive EAV loading. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES,MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP,MAGENTO.EAV.MEDIA_GALLERY_IN_LOOP,MAGENTO.EAV.CHILDREN_IN_LOOP}
 - Excessive collection loading. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION,MAGENTO.DB.COUNT_COLLECTION}
 - Unnecessary object creation.
-- Large in-memory arrays.
+- Large in-memory arrays. {auto:MAGENTO.DB.ALL_PRODUCTS,MAGENTO.DB.FETCH_UNBOUNDED}
 - Excessive serialization.
-- Unnecessary API calls. {auto:MAGENTO.PERF.SYNC_HTTP_IN_EVENT}
+- Unnecessary API calls. {auto:MAGENTO.PERF.SYNC_HTTP_IN_EVENT,MAGENTO.API.HTTP_IN_LOOP,MAGENTO.API.HTTP_IN_RESOLVER}
 - Slow loops. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.DB.SAVE_IN_LOOP}
 - Unnecessary frontend requests. {auto:JS.AJAX_IN_LOOP,SECTIONS.INVALIDATE_ALL}
 - Large response payloads. {auto:GQL.SCHEMA.PAGINATION}
 - Memory consumption. {auto:MAGENTO.DB.UNBOUNDED_COLLECTION}
 - CPU-intensive operations.
 - Large catalog scalability. {auto:MAGENTO.DB.SELECT_ALL_ATTRIBUTES,MAGENTO.DB.UNBOUNDED_COLLECTION}
-- Checkout performance. {auto:MAGENTO.QUOTE.COLLECT_TOTALS_REPEATED,MAGENTO.PERF.HTTP_NO_TIMEOUT}
-- PDP and PLP performance. {auto:LAYOUT.CACHEABLE_FALSE,TPL.IMG.LAZY}
+- Checkout performance. {auto:MAGENTO.QUOTE.COLLECT_TOTALS_REPEATED,MAGENTO.PERF.HTTP_NO_TIMEOUT,MAGENTO.PERF.STOCK_IN_LOOP,MAGENTO.PERF.PRICE_IN_LOOP}
+- PDP and PLP performance. {auto:LAYOUT.CACHEABLE_FALSE,TPL.IMG.LAZY,MAGENTO.PERF.STOCK_IN_LOOP,MAGENTO.PERF.PRICE_IN_LOOP,MAGENTO.EAV.CATEGORY_IN_LOOP}
 
 ## 29 | php | Magento-specific business functionality
 ### Product and catalog
@@ -729,7 +735,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Store view scope.
 - Category assignment.
 - Product attributes.
-- EAV attribute configuration.
+- EAV attribute configuration. {auto:MAGENTO.EAV.CUSTOM_ATTRIBUTE_MODEL}
 - Product price calculation.
 - Special price.
 - Tier price.
@@ -755,6 +761,7 @@ export const CHECKLIST_SOURCE = String.raw`
 - Quote lifecycle. {auto:MAGENTO.QUOTE.DIRECT_SAVE}
 - Active and inactive quotes.
 - Quote item quantity.
+- Batch-load products, stock and prices for all cart items; never per item. {auto:MAGENTO.DB.LOAD_IN_LOOP,MAGENTO.PERF.STOCK_IN_LOOP,MAGENTO.PERF.PRICE_IN_LOOP}
 - Quote item price.
 - Cart totals. {auto:MAGENTO.QUOTE.COLLECT_TOTALS_REPEATED}
 - Tax calculation.
@@ -789,8 +796,8 @@ export const CHECKLIST_SOURCE = String.raw`
 - Search integrations.
 - Mobile app APIs.
 - Third-party API authentication. {auto:PHP.HARDCODED_SECRET}
-- API timeouts. {auto:MAGENTO.PERF.HTTP_NO_TIMEOUT}
-- Retry mechanisms.
+- API timeouts. {auto:MAGENTO.PERF.HTTP_NO_TIMEOUT,MAGENTO.API.TIMEOUT_DISABLED}
+- Retry mechanisms. {auto:MAGENTO.API.UNBOUNDED_RETRY,MAGENTO.API.RETRY_NON_IDEMPOTENT}
 - Request validation.
 - Response validation.
 - Duplicate synchronization.

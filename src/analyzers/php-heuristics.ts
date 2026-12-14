@@ -1,14 +1,19 @@
 /**
  * PHP (and the PHP part of PHTML) review rules: coding standards, Magento
- * architecture and DI, database access, security, performance, logging,
+ * architecture and DI, security, performance, logging,
  * plugins / observers / controllers / resolvers, MSI and checkout.
  *
  * Rules are deterministic heuristics. Context-dependent ones are marked
  * `manual` so the report says "(verify manually)".
+ *
+ * Database rules live in src/topics/database/php-rules.ts and run through the
+ * topic hooks (PHP_TOPIC_PATTERN_RULES / PHP_TOPIC_HOOKS).
  */
 import { functionBlocks, inRanges, lineOf, loopRanges, mask, matchBracket, maxDepth } from "./source.js";
 import { runPatternRules, texts, type PatternRule, type Texts } from "./rule-engine.js";
 import { defineRules, makeFinding, ruleMap, type FileContext, type ReviewFinding, type RuleMeta } from "./types.js";
+import type { PhpScan } from "./topic-hooks.js";
+import { PHP_TOPIC_HOOKS, PHP_TOPIC_PATTERN_RULES } from "../topics/analyzers.js";
 
 export type { ReviewFinding } from "./types.js";
 
@@ -223,94 +228,6 @@ const patternRules: PatternRule[] = defineRules<PatternRule>([
     recommendation: "Use before/after plugins unless you must prevent or wrap the original call.",
     manual: true,
     kinds: PHP
-  },
-
-  // --- 4. Database ---------------------------------------------------------------------------
-  {
-    id: "MAGENTO.DB.SQL_INJECTION",
-    category: "security",
-    severity: "high",
-    confidence: "medium",
-    title: "SQL built with concatenated or interpolated variables",
-    on: "code",
-    pattern:
-      /(["'][^"']*\b(SELECT|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+[`\w{$]+\s+SET|WHERE|ORDER\s+BY|GROUP\s+BY|HAVING)\b[^"']*["']\s*\.\s*\$(?!\w*[tT]able\w*\b|this->getTable|this->resource|this->connection->getTableName|connection->getTableName)|"[^"]*\b(SELECT|INSERT\s+INTO|DELETE\s+FROM|SET|WHERE|ORDER\s+BY|IN\s*\()\b[^"]*\{?\$(?!\w*[tT]able\w*\b)\w+)/i,
-    explanation: "Request or entity data concatenated into SQL is a classic injection vector.",
-    recommendation: "Use the select builder with bound parameters (`where('col = ?', $v)`, `quoteInto`, named binds) instead of string concatenation.",
-    manual: true,
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.WHERE_CONCAT",
-    category: "security",
-    severity: "high",
-    confidence: "high",
-    title: "Select::where() with a concatenated/interpolated value instead of a placeholder",
-    on: "code",
-    pattern: /->(where|orWhere|having)\(\s*(["'][^"'?]*["']\s*\.\s*\$|"[^"?]*\$\w)/,
-    explanation: "where() only escapes values passed through the `?` placeholder.",
-    recommendation: "Use `->where('column = ?', $value)` or `->where('column IN (?)', $values)`.",
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.RAW_QUERY",
-    category: "database",
-    severity: "low",
-    confidence: "medium",
-    title: "Raw SQL query executed",
-    pattern: /->(query|rawQuery|multiQuery|exec)\s*\(\s*['"$]/,
-    exclude: /->query\s*\(\s*\$select\b/,
-    explanation: "Raw SQL bypasses table prefixes, resource models and plugins.",
-    recommendation: "Prefer resource models, repositories or the Select builder with bound parameters and getTable().",
-    manual: true,
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.HARDCODED_TABLE",
-    category: "database",
-    severity: "low",
-    confidence: "medium",
-    title: "Table name hard-coded in SQL (ignores table prefix)",
-    on: "code",
-    pattern: /["'][^"']*\b(FROM|JOIN|INTO|UPDATE)\s+`?[a-z][a-z0-9_]*_(entity|item|flat|index|grid|eav\w*|order|quote|website|store)\b/i,
-    explanation: "Hard-coded table names break installations that use a DB table prefix.",
-    recommendation: "Resolve names with `$connection->getTableName()` / `$resource->getTable()`.",
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.SELECT_ALL_ATTRIBUTES",
-    category: "performance",
-    severity: "medium",
-    confidence: "high",
-    title: "addAttributeToSelect('*') loads every EAV attribute",
-    pattern: /addAttributeToSelect\s*\(\s*['"]\*['"]/,
-    on: "code",
-    explanation: "Selecting all EAV attributes multiplies joins/queries and memory on large catalogs.",
-    recommendation: "Select only the attributes the feature needs.",
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.SELECT_STAR",
-    category: "performance",
-    severity: "low",
-    confidence: "medium",
-    title: "SELECT * in raw SQL",
-    on: "code",
-    pattern: /["']\s*SELECT\s+\*\s+FROM/i,
-    explanation: "Fetching all columns wastes I/O and breaks when columns change.",
-    recommendation: "Select only the required columns.",
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.COUNT_COLLECTION",
-    category: "performance",
-    severity: "medium",
-    confidence: "medium",
-    title: "count() on a collection loads all items",
-    pattern: /\bcount\s*\(\s*\$[\w>-]*([cC]ollection|->getItems\(\))\w*\s*\)/,
-    explanation: "count() forces the full collection to load; getSize() runs a COUNT query.",
-    recommendation: "Use $collection->getSize() when only the number is needed.",
-    kinds: PHP_TPL
   },
 
   // --- 7. Exceptions & logging -----------------------------------------------------------------
@@ -839,28 +756,6 @@ const R = ruleMap([
     kinds: PHP
   },
   {
-    id: "MAGENTO.DB.LOAD_IN_LOOP",
-    category: "performance",
-    severity: "medium",
-    confidence: "medium",
-    title: "Entity load / repository / query call inside a loop (N+1)",
-    explanation: "Loading entities one by one in a loop multiplies DB queries on large catalogs/orders.",
-    recommendation: "Load in bulk with a filtered collection or SearchCriteria (IN filter) before the loop.",
-    manual: true,
-    kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.SAVE_IN_LOOP",
-    category: "performance",
-    severity: "medium",
-    confidence: "medium",
-    title: "save()/delete() inside a loop",
-    explanation: "Per-row writes in loops are slow and lock-heavy.",
-    recommendation: "Use insertMultiple/insertOnDuplicate or batch through the resource model inside one transaction.",
-    manual: true,
-    kinds: PHP_TPL
-  },
-  {
     id: "MAGENTO.PERF.CONFIG_IN_LOOP",
     category: "performance",
     severity: "low",
@@ -869,27 +764,6 @@ const R = ruleMap([
     explanation: "Repeated scopeConfig lookups in hot loops add overhead.",
     recommendation: "Read the value once before the loop.",
     kinds: PHP_TPL
-  },
-  {
-    id: "MAGENTO.DB.TRANSACTION_NO_ROLLBACK",
-    category: "database",
-    severity: "high",
-    confidence: "high",
-    title: "beginTransaction() without rollBack()",
-    explanation: "A failure leaves the transaction open, holding locks and partial writes.",
-    recommendation: "Wrap in try { commit } catch { rollBack; rethrow }.",
-    kinds: PHP
-  },
-  {
-    id: "MAGENTO.DB.UNBOUNDED_COLLECTION",
-    category: "performance",
-    severity: "low",
-    confidence: "low",
-    title: "Collection loaded without filter or page size",
-    explanation: "Unbounded collections load whole tables into memory on large catalogs.",
-    recommendation: "Add filters and setPageSize()/setCurPage(), or iterate in batches.",
-    manual: true,
-    kinds: PHP
   },
   {
     id: "PHP.EXCEPTION.LOST_PREVIOUS",
@@ -1020,8 +894,6 @@ const R = ruleMap([
   }
 ]);
 
-const LOAD_CALL = /->(load|getById|getList|getBySku)\s*\(|Repository->\w+\s*\(|->getCollection\s*\(|CollectionFactory->create\s*\(|->fetch(All|Row|One|Col|Pairs)\s*\(|->query\s*\(/;
-const SAVE_CALL = /->(save|delete)\s*\(/;
 
 function parseUses(bare: string): Array<{ fqcn: string; alias: string; offset: number }> {
   const out: Array<{ fqcn: string; alias: string; offset: number }> = [];
@@ -1132,30 +1004,16 @@ function structuralChecks(t: Texts, ctx: FileContext): ReviewFinding[] {
       out.push(makeFinding(rule, line, at(line)));
     }
   };
+  // Topic analyzers (src/topics/<topic>/php-rules.ts): database queries, ...
+  {
+    const scanCtx: PhpScan = { t, ctx, bare, raw, starts, lines, fns, loops, isPhpFile, isClassFile, isTest, classDecl: /\b((?:abstract\s+|final\s+|readonly\s+)*)class\s+(\w+)([^{]*)\{/.exec(bare), path, at, seen };
+    for (const hook of PHP_TOPIC_HOOKS) out.push(...hook(scanCtx));
+  }
   if (!isTest) {
-    scan(LOAD_CALL, R["MAGENTO.DB.LOAD_IN_LOOP"]);
-    scan(SAVE_CALL, R["MAGENTO.DB.SAVE_IN_LOOP"]);
     scan(/->(getValue|isSetFlag)\s*\(\s*(self::|static::|['"])/, R["MAGENTO.PERF.CONFIG_IN_LOOP"]);
   }
 
   if (!isPhpFile) return out;
-
-  const begin = bare.search(/->beginTransaction\s*\(/);
-  if (begin >= 0 && !/->rollBack\s*\(/i.test(bare)) {
-    const line = lineOf(starts, begin);
-    out.push(makeFinding(R["MAGENTO.DB.TRANSACTION_NO_ROLLBACK"], line, at(line)));
-  }
-
-  const coll = bare.search(/->getCollection\s*\(\s*\)|CollectionFactory->create\s*\(\s*\)/);
-  if (
-    coll >= 0 &&
-    !isTest &&
-    !/->(setPageSize|setCurPage|addFieldToFilter|addAttributeToFilter|addFilter|addIdFilter|addStoreFilter|setPage|getFirstItem|getSize|addCategoryFilter|addCustomerFilter|setOrder|limit|getAllIds)\s*\(/.test(bare) &&
-    !/DataProvider/.test(path)
-  ) {
-    const line = lineOf(starts, coll);
-    out.push(makeFinding(R["MAGENTO.DB.UNBOUNDED_COLLECTION"], line, at(line)));
-  }
 
   {
     const re = /catch\s*\([^$)]*\$(\w+)\s*\)\s*\{/g;
@@ -1257,5 +1115,5 @@ function structuralChecks(t: Texts, ctx: FileContext): ReviewFinding[] {
 export function analyzePhp(source: string, ctx: Partial<FileContext> = {}): ReviewFinding[] {
   const fullCtx: FileContext = { ...ctx, path: ctx.path ?? "", kind: ctx.kind ?? "php" };
   const t = texts(source, mask(source, fullCtx.kind === "phtml" ? "phtml" : "php"));
-  return [...runPatternRules(patternRules, t, fullCtx), ...structuralChecks(t, fullCtx)].sort((a, b) => a.line - b.line);
+  return [...runPatternRules(patternRules, t, fullCtx), ...runPatternRules(PHP_TOPIC_PATTERN_RULES, t, fullCtx), ...structuralChecks(t, fullCtx)].sort((a, b) => a.line - b.line);
 }

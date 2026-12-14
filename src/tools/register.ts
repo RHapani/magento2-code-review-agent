@@ -9,11 +9,13 @@ import { RUNNERS, type RunnerName } from "../core/runners.js";
 import { fileKind } from "../core/files.js";
 import type { FileKind, ReviewFinding } from "../analyzers/types.js";
 import { DEFAULT_SCOPED_RUNNERS, NEVER_READ, runReview, type ReviewResult } from "../engine.js";
-import { jsonEvidence, renderEvidence } from "../report/evidence.js";
+import { jsonEvidence, renderEvidence, requiredTopics } from "../report/evidence.js";
+import { TOPICS, TOPIC_IDS, findTopic, renderTopics, topicRules, type ReviewTopic } from "../checklist/topics.js";
 import { CHECKLIST, coverageStats, findCategory, renderChecklist, renderRules } from "../checklist/catalog.js";
 import { renderReviewReport, type ReportFinding } from "../report/format.js";
 import { buildReviewPrompt } from "../report/guidelines.js";
 import { reviewReportShape } from "../report/schema.js";
+import { VERSION } from "../version.js";
 
 function result(data: unknown) {
   // Compact JSON: indentation roughly doubles the tokens the model has to read.
@@ -42,10 +44,46 @@ export function toReportFinding(file: string, f: ReviewFinding): ReportFinding {
 
 const FILE_TYPES = ["php", "phtml", "xml", "js", "requirejs-config", "html", "less", "css", "graphqls", "composer", "json", "dockerfile", "compose", "workflow", "shell", "nginx", "htaccess", "gitignore", "other"] as const;
 
-async function evidence(root: string, r: ReviewResult, format: "markdown" | "json", maxRows: number, checklist = true) {
-  const opts = { maxRows, checklist, project: await projectSummary(root), note: HEURISTIC_NOTE };
+/**
+ * Remembers which topics' mandatory checks the current review listed (DB01–DB21 for
+ * every PHP/PHTML/XML review, or the focus topic's checks), so format_review_report
+ * insists on a verdict for every one of them.
+ */
+export class MandatoryCheckGate {
+  topics: ReviewTopic[] = [];
+  get required(): boolean {
+    return this.topics.length > 0;
+  }
+  set required(on: boolean) {
+    if (!on) this.topics = [];
+  }
+  add(topics: ReviewTopic[]) {
+    for (const t of topics) if (!this.topics.includes(t)) this.topics.push(t);
+  }
+  /** Ids still missing from the given verdicts, or [] when the report may be rendered. */
+  missing(checks: Array<{ id: string }> | undefined): string[] {
+    const given = new Set((checks ?? []).map(c => c.id));
+    return this.topics.flatMap(t => t.checks.map(c => c.id)).filter(id => !given.has(id));
+  }
+}
+/** Older name of MandatoryCheckGate. */
+export const DatabaseCheckGate = MandatoryCheckGate;
+
+async function evidence(root: string, r: ReviewResult, format: "markdown" | "json", maxRows: number, checklist = true, gate?: MandatoryCheckGate, databaseChecks = true, topic?: ReviewTopic) {
+  if (topic) {
+    const rules = topicRules(topic);
+    r = { ...r, findings: r.findings.filter(f => rules.has(f.ruleId)) };
+  }
+  const opts = { maxRows, checklist, databaseChecks, topic, project: await projectSummary(root), note: HEURISTIC_NOTE };
+  gate?.add(requiredTopics(r, opts));
   return format === "json" ? result(jsonEvidence(r, opts)) : markdown(renderEvidence(r, opts));
 }
+
+const topicArg = z
+  .preprocess(v => (typeof v === "string" ? findTopic(v)?.id ?? v : v), z.enum(TOPIC_IDS).optional())
+  .describe(
+    `Focused review of one topic only: its rules, checklist and mandatory checks; other findings are left out. Use when the user asks to check only one area. Topics: ${TOPICS.map(t => `${t.id} (${t.aliases.slice(0, 6).join(", ")})`).join("; ")}. Omit for a full review.`
+  );
 
 const runnerEnum = z.enum(RUNNERS as [RunnerName, ...RunnerName[]]);
 const formatArg = z.enum(["markdown", "json"]).default("markdown").describe("markdown: evidence report with candidate findings and checklist coverage; json: raw findings");
@@ -96,10 +134,15 @@ const IDLE_RESET_MS = 15 * 60 * 1000;
 export class ReviewClock {
   private start?: number;
   private last?: number;
+  /** Called when a tool call starts a new review (first call, or after a long idle gap). */
+  onNewReview?: () => void;
   constructor(private now: () => number = Date.now) {}
   touch() {
     const t = this.now();
-    if (this.start === undefined || this.last === undefined || t - this.last > IDLE_RESET_MS) this.start = t;
+    if (this.start === undefined || this.last === undefined || t - this.last > IDLE_RESET_MS) {
+      this.start = t;
+      this.onNewReview?.();
+    }
     this.last = t;
   }
   /** Elapsed ms for the current review (undefined when no tool ran first), then reset. */
@@ -148,7 +191,24 @@ export function withProjectRoot(server: McpServer, config: AppConfig, ready: () 
 
 export function registerTools(rawServer: McpServer, config: AppConfig, ready?: () => Promise<void>) {
   const clock = new ReviewClock();
+  const gate = new MandatoryCheckGate();
+  clock.onNewReview = () => (gate.required = false);
   const server = withProjectRoot(rawServer, config, ready, clock);
+  server.registerTool(
+    "get_server_info",
+    {
+      title: "Get Server Info",
+      description: "Show which magento-review MCP server is running: its version, the server file it runs from, the Node.js version and the project root. Use when the user asks which version is running."
+    },
+    async () => result({
+      name: "magento2-code-review-agent",
+      version: VERSION,
+      serverFile: process.argv[1] ?? "unknown",
+      node: process.version,
+      projectRoot: config.projectRoot,
+      rootSource: config.rootSource
+    })
+  );
   server.registerTool(
     "detect_magento_project",
     {
@@ -204,10 +264,11 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
       inputSchema: {
         filePath: z.string().min(1).describe("Path relative to the Magento project root"),
         format: formatArg,
-        projectChecks: z.boolean().default(true).describe("Also run cross-file checks for this file")
+        projectChecks: z.boolean().default(true).describe("Also run cross-file checks for this file"),
+        topic: topicArg
       }
     },
-    async ({ filePath, format, projectChecks }) => {
+    async ({ filePath, format, projectChecks, topic }) => {
       const absolute = resolveProjectPath(config, filePath);
       const relative = path.relative(config.projectRoot, absolute).split(path.sep).join("/");
       if (NEVER_READ.test(relative)) throw new Error("This file holds secrets and is never read by the review server.");
@@ -216,7 +277,7 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
       if (!stat.isFile()) throw new Error("Requested path is not a file.");
       if (stat.size > config.maxFileBytes) throw new Error(`File exceeds configured size limit (${config.maxFileBytes} bytes).`);
       const r = await runReview(config, { paths: [relative], projectChecks });
-      return evidence(config.projectRoot, r, format, 500, false);
+      return evidence(config.projectRoot, r, format, 500, false, gate, true, findTopic(topic));
     }
   );
 
@@ -236,13 +297,15 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
         maxFiles: z.number().int().positive().max(20000).default(3000),
         includeVendor: z.boolean().default(false).describe("Also scan vendor/ when a path includes it"),
         maxFindings: maxFindingsArg,
-        format: formatArg
+        format: formatArg,
+        topic: topicArg
       }
     },
-    async ({ paths, runners, checklist, maxFiles, includeVendor, maxFindings, format }) => {
+    async ({ paths, runners, checklist, maxFiles, includeVendor, maxFindings, format, topic }) => {
+      const focus = findTopic(topic);
       const wholeProject = paths.length === 0 || paths.some(p => p === "." || p === "./" || p === "");
-      const r = await runReview(config, { paths, runners: runners ?? (wholeProject ? [] : DEFAULT_SCOPED_RUNNERS), maxFiles, includeVendor });
-      return evidence(config.projectRoot, r, format, maxFindings, checklist);
+      const r = await runReview(config, { paths, runners: runners ?? (wholeProject ? [] : focus ? focus.runners : DEFAULT_SCOPED_RUNNERS), maxFiles, includeVendor });
+      return evidence(config.projectRoot, r, format, maxFindings, checklist, gate, true, focus);
     }
   );
 
@@ -261,12 +324,14 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
         runners: z.array(runnerEnum).optional().describe("External analyzers on the changed files. Default: phpcs, phpstan, phpmd, eslint, stylelint, php-lint, xmllint. Pass [] to skip."),
         checklist: z.boolean().default(true).describe("Append the AI-guided checks relevant to the changed files"),
         maxFindings: maxFindingsArg,
-        format: formatArg
+        format: formatArg,
+        topic: topicArg
       }
     },
-    async ({ base, staged, includeUntracked, onlyChangedLines, paths, runners, checklist, maxFindings, format }) => {
-      const r = await runReview(config, { paths, runners: runners ?? DEFAULT_SCOPED_RUNNERS, diff: { base, staged, includeUntracked, onlyChangedLines } });
-      return evidence(config.projectRoot, r, format, maxFindings, checklist);
+    async ({ base, staged, includeUntracked, onlyChangedLines, paths, runners, checklist, maxFindings, format, topic }) => {
+      const focus = findTopic(topic);
+      const r = await runReview(config, { paths, runners: runners ?? (focus ? focus.runners : DEFAULT_SCOPED_RUNNERS), diff: { base, staged, includeUntracked, onlyChangedLines } });
+      return evidence(config.projectRoot, r, format, maxFindings, checklist, gate, true, focus);
     }
   );
 
@@ -287,7 +352,7 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
     async ({ tools, paths, phpstanLevel, maxFindings, format }) => {
       const r = await runReview(config, { paths, runners: tools, phpstanLevel, projectChecks: false });
       const onlyRunner = { ...r, findings: r.findings.filter(f => f.source && f.source !== "built-in") };
-      return evidence(config.projectRoot, onlyRunner, format, maxFindings, false);
+      return evidence(config.projectRoot, onlyRunner, format, maxFindings, false, gate, false);
     }
   );
 
@@ -307,6 +372,16 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
   );
 
   server.registerTool(
+    "list_review_topics",
+    {
+      title: "List Review Topics",
+      description:
+        "List the topics available for a focused review (e.g. database), with the words users use for them, their checklist categories, rule counts and mandatory checks. Pass a topic id as `topic` to review_path, review_git_diff or review_file when the user asks to check only one area."
+    },
+    async () => markdown(renderTopics())
+  );
+
+  server.registerTool(
     "list_review_rules",
     {
       title: "List Built-in Review Rules",
@@ -321,10 +396,28 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
     {
       title: "Format Review Report",
       description:
-        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, each with a short title, then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
+        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, each with a short title, plus mandatoryChecks with a verdict for every mandatory check the evidence listed (DB01–DB21 after any PHP/PHTML/XML review, or the focus topic's checks; the report is refused otherwise), then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
       inputSchema: reviewReportShape
     },
-    async report => markdown(renderReviewReport(report, { durationMs: clock.finish() }))
+    async report => {
+      const verdicts = [...(report.mandatoryChecks ?? []), ...(report.databaseChecks ?? [])];
+      const missing = gate.missing(verdicts);
+      if (missing.length) {
+        const all = gate.topics.flatMap(t => t.checks);
+        const list = all.filter(c => missing.includes(c.id)).map(c => `${c.id} ${c.text}`).join("; ");
+        const names = gate.topics.map(t => `${t.label} ${t.checks[0].id}–${t.checks[t.checks.length - 1].id}`).join(", ");
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: `Report not rendered: the mandatory checks are incomplete (${names}). Check these in the reviewed code, add a finding for every violation, then call format_review_report again with mandatoryChecks giving a verdict for every id. Missing: ${list}.` }]
+        };
+      }
+      // Topics to summarise: those this review listed, else any whose ids the verdicts name.
+      const topics = gate.topics.length ? gate.topics : TOPICS.filter(t => t.checks.some(c => verdicts.some(v => v.id === c.id)));
+      gate.required = false;
+      return markdown(
+        renderReviewReport(report, { durationMs: clock.finish(), checkGroups: topics.map(t => ({ icon: t.icon, label: t.label, ids: t.checks.map(c => c.id) })) })
+      );
+    }
   );
 
   // ---------- Resources ----------
@@ -364,14 +457,15 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
         "Full Magento 2 / Adobe Commerce review of a project, module, file or Git diff across all 30 checklist categories, answered in the standard four-section report format.",
       argsSchema: {
         target: z.string().optional().describe("What to review, e.g. app/code/Vendor/Module, a file path or 'current git diff'. Defaults to the whole project."),
-        focus: z.string().optional().describe("Optional focus areas, e.g. 'security, MSI'")
+        focus: z.string().optional().describe("Optional focus areas, e.g. 'security, MSI'"),
+        topic: z.string().optional().describe(`Review only one topic: ${TOPICS.map(t => t.id).join(", ")}`)
       }
     },
-    ({ target, focus }) => ({
+    ({ target, focus, topic }) => ({
       messages: [
         {
           role: "user" as const,
-          content: { type: "text" as const, text: buildReviewPrompt(target?.trim() || "the entire project", focus?.trim() || undefined) }
+          content: { type: "text" as const, text: buildReviewPrompt(target?.trim() || "the entire project", focus?.trim() || undefined, findTopic(topic)) }
         }
       ]
     })

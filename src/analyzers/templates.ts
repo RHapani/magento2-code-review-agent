@@ -17,7 +17,7 @@ const patternRules: PatternRule[] = defineRules<PatternRule>([
     severity: "medium",
     confidence: "medium",
     title: "Data loading / business logic inside a template",
-    pattern: /->getCollection\s*\(|CollectionFactory|Repository->|->load\s*\(|->getConnection\s*\(|->query\s*\(|->save\s*\(/,
+    pattern: /->getCollection\s*\(|CollectionFactory|Repository->|->load\s*\(|->getConnection\s*\(|->query\s*\(|->save\s*\(|->fetch(All|Row|One|Col|Pairs|Assoc)\s*\(|->getSelect\s*\(/,
     once: true,
     explanation: "Templates should only render; loading data there bypasses caching and is untestable.",
     recommendation: "Move the logic into a ViewModel (ArgumentInterface) or Block method.",

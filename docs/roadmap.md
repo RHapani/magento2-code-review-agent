@@ -83,3 +83,15 @@
 - Review Findings is a list instead of a wide table: each finding has a numbered title, then Severity, File, Issue / Gap, Impact and Recommended Fix on their own lines
 - findings take an optional short `title`; without one, the first sentence of the issue is used
 - `get_server_info` tool shows the running version, server file, Node.js version and project root
+
+## v0.7.0 – Mandatory checks and focused topics: database, catalog-eav, api (delivered)
+- 21 database checks (DB01–DB21, including the large-cart scenario) are listed in the evidence of every PHP, phtml or XML review, even with `checklist: false`
+- `format_review_report` takes `databaseChecks` and refuses the report until all 21 have a verdict; the report shows a "Database query checks" summary line
+- 16 new rules: stock and price calls in loops, COUNT in loops or for existence checks, Select `from()` without columns, whole product loads for one attribute, EAV value-table joins, `getList()` without page size, unbounded `fetchAll`, whole product collections, repeated entity loads, database work in plugins, FK type mismatch, lookup columns without an index, redundant indexes, money/date column types
+- loops now include PHP `array_map`/`array_walk`/`array_filter`/`usort` callbacks and collection `walk()`, and a loop that calls a querying method of the same class is flagged as N+1
+- focused reviews: `topic` on review_path / review_git_diff / review_file and the prompt (first topic: `database`), `list_review_topics` tool; a focused review returns only that topic's findings, checklist and mandatory checks
+- one folder per topic: database rules, schema rules, DB01–DB21 and the topic definition live in `src/topics/database/`; new `magento-database-performance` skill for database-only requests
+- `format_review_report` takes `mandatoryChecks` for every topic (`databaseChecks` still accepted)
+- restored the `get_server_info` tool in the source (it was only in the bundle)
+- second topic `catalog-eav`: 16 mandatory product collection and EAV checks (EAV01–EAV16, including 48 products on a PLP without per-product queries), required in focused reviews and in full reviews that touch catalog code; 8 new rules in `src/topics/catalog-eav/`; `magento-performance` skill gets `references/product-collections-and-eav.md`
+- third topic `api`: 21 mandatory REST/GraphQL checks (API01–API21, including a 100-product API page without per-product lookups), required in focused reviews and in full reviews with API or integration code; 11 new rules in `src/topics/api/`; GraphQL schema topic hooks; `magento-api-review` skill gets `references/api-performance.md`; `topic` accepts aliases

@@ -11,8 +11,8 @@ A local, **read-only** code reviewer for **Magento 2 and Adobe Commerce**, built
 [MCP](https://modelcontextprotocol.io) server plus a set of review skills for **Claude Code** and **Cursor**.
 
 Point it at a whole project, one module, a theme, a single file or just the lines you changed in Git.
-It parses the code, runs 259 Magento-aware rules and your installed analyzers, maps every result to a
-30-category, 755-check review checklist, and hands your AI agent verified evidence. The agent then
+It parses the code, runs 294 Magento-aware rules and your installed analyzers, maps every result to a
+30-category, 762-check review checklist, and hands your AI agent verified evidence. The agent then
 confirms each finding in the code and answers in one fixed, easy-to-read report.
 
 > **The question it answers:** *"Is this Magento code safe, correct and ready for production, and what
@@ -57,7 +57,7 @@ defined anywhere, or whether a template belongs to a Hyvä theme. This server si
 
 | | What it brings |
 |---|---|
-| **Magento knowledge** | 259 built-in rules for PHP, phtml, Magento XML, JavaScript/RequireJS, Hyvä/Alpine.js, LESS/CSS, GraphQL, `composer.json` and infrastructure files (Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`). |
+| **Magento knowledge** | 294 built-in rules for PHP, phtml, Magento XML, JavaScript/RequireJS, Hyvä/Alpine.js, LESS/CSS, GraphQL, `composer.json` and infrastructure files (Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`). |
 | **Cross-file checks** | Resolves classes through PSR-4 (app/code, `vendor/composer/autoload_psr4.php`, root `composer.json`) and checks plugins, preferences, observers, routes/frontName conflicts, ACL references, the `db_schema` whitelist, layout templates, RequireJS maps, theme overrides, indexers/mview and queues across the whole project. |
 | **Real XML validation** | Magento XML is parsed with line numbers for 30 file types, and validated against the real XSDs from `vendor/magento` (through `xmllint`, or PHP ext-dom when `xmllint` is missing). It is never judged as plain text. |
 | **Stack awareness** | Detects Hyvä, Luma, Breeze or PWA Studio per theme and per file, plus MSI. Hyvä code is never held to RequireJS or Knockout rules. |
@@ -240,6 +240,7 @@ Open your Magento project and ask in plain words:
 | "Review app/code/Acme/Checkout" | `review_path` on the module, with analyzers, then the report. |
 | "Review my changes against origin/develop" | `review_git_diff` with `base: origin/develop`, findings limited to changed lines. |
 | "Review my staged changes" | `review_git_diff` with `staged: true`. |
+| "Check only the database queries of app/code/Acme/Checkout" | `review_path` with `topic: "database"`: only database findings, the C04/C27 checklist and the 21 database checks, in a database-only report. |
 | "Security review of app/code/Acme/Payment" | The `magento-security` skill loads and focuses the review. |
 | "Review app/design/frontend/Acme/hyva" | Frontend rules follow the detected stack (here Hyvä). |
 | "Is this di.xml valid?" | `review_file` parses it and validates it against the XSD. |
@@ -344,6 +345,7 @@ checklist items. There is no need to call the context tools first.
 | `includeVendor` | `false` | Also scan `vendor/` when a path includes it. |
 | `maxFindings` | `300` | Findings to include, highest severity first (max 5000). |
 | `format` | `markdown` | `markdown` evidence report, or `json` raw findings. |
+| `topic` | none | Focused review of one [topic](#focused-reviews-by-topic), e.g. `database`. Only that topic's findings, checklist and mandatory checks are returned. |
 
 </details>
 
@@ -357,7 +359,7 @@ checklist items. There is no need to call the context tools first.
 | `includeUntracked` | `true` | Include new, untracked files (working-tree mode only). |
 | `onlyChangedLines` | `true` | Keep findings on added or changed lines and new files only. Set `false` to see everything in the changed files. |
 | `paths` | `[]` | Limit to these paths. |
-| `runners`, `checklist`, `maxFindings`, `format` | as `review_path` | |
+| `runners`, `checklist`, `maxFindings`, `format`, `topic` | as `review_path` | |
 
 </details>
 
@@ -369,6 +371,7 @@ checklist items. There is no need to call the context tools first.
 | `filePath` | required | Path relative to the project root. |
 | `projectChecks` | `true` | Also run cross-file checks for this file (class/plugin resolution, conflicts, ACL references). |
 | `format` | `markdown` | `markdown` or `json`. |
+| `topic` | none | Focused review of one topic, as in `review_path`. |
 
 Supported: PHP, phtml, XML (di, events, routes, webapi, acl, db_schema, layout, ui_component, system,
 crontab, queue and more), JS, `requirejs-config.js`, LESS/CSS, GraphQL schema, `composer.json`,
@@ -386,6 +389,7 @@ Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are r
 | `assessment` | `architecture`, `security`, `codeQuality`, `testCoverage`, `documentation`, `productionReadiness`, each a `rating` (`good`, `fair`, `weak`, `poor`, `not-assessed`) and a one-line `summary`. |
 | `roadmap[]` | `priority` (`P0`–`P3`), `item`, `benefit`, optional `status`. |
 | `nextSteps[]` | Actions in implementation order; the first 5 are shown. |
+| `mandatoryChecks[]` | `id` and `status` (`pass`, `issue`, `not-applicable`) for every mandatory check the evidence listed: DB01–DB21 after any PHP, phtml or XML review, or the focus topic's checks. The report is refused while any id is missing. `databaseChecks` is accepted as an older name. |
 
 </details>
 
@@ -395,6 +399,7 @@ Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are r
 |---|---|
 | `run_static_analysis` | Only external analyzer results, for a tool set other than the defaults. Takes `tools`, `paths`, `phpstanLevel` (0–10), `maxFindings`, `format`. |
 | `get_review_checklist` | The checklist, filtered by `category` (C01–C30, a number or part of the title such as "security" or "Hyvä"), `fileTypes` and `mode` (`automated`, `tool`, `ai`). |
+| `list_review_topics` | The topics for focused reviews, the words users use for them, their checklist categories, rule counts and mandatory checks. |
 | `list_review_rules` | Every built-in rule with id, severity, file types and the checklist items it covers; filter by `fileType`. |
 
 ### Context tools
@@ -416,7 +421,7 @@ Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are r
 | `magento-review://checklist` | The full 30-category checklist as Markdown. |
 | `magento-review://checklist/{C01..C30}` | One category. |
 | `magento-review://rules` | The built-in rule catalogue. |
-| Prompt `magento_code_review` | A full review of `target` (default: the whole project), with optional `focus` such as "security, MSI", answered in the standard report. |
+| Prompt `magento_code_review` | A full review of `target` (default: the whole project), with optional `focus` such as "security, MSI" or `topic` such as `database` for a topic-only review, answered in the standard report. |
 
 ---
 
@@ -433,9 +438,10 @@ them only when a review needs them.
 | `magento-review-report` | The fixed four-section final answer through `format_review_report`. |
 | `magento-architecture` | Module boundaries, service contracts, DI, factories, proxies, preferences, virtual types, plugins, observers. |
 | `magento-security` | Escaping and XSS, CSP, SQL from input, CSRF/form keys, admin ACL, web API access, file paths, SSRF, unserialize. |
-| `magento-performance` | Full page cache breakers, cache tags, private content, GraphQL cache, N+1 loads, unpaged collections, EAV loading. |
+| `magento-performance` | Full page cache breakers, cache tags, private content, GraphQL cache, N+1 loads, unpaged collections, product collection and EAV loading (`topic: "catalog-eav"`, EAV01–EAV16). |
+| `magento-database-performance` | Database-only reviews (`topic: "database"`): the 21 checks DB01–DB21, queries, N+1, indexes, keys, column types. |
 | `magento-database` | Declarative schema, whitelist, data and schema patches, query builder use. |
-| `magento-api-review` | REST, SOAP and GraphQL: `webapi.xml` access, service interfaces, schema and resolvers. |
+| `magento-api-review` | REST, SOAP and GraphQL: `webapi.xml` access, service interfaces, schema and resolvers, API performance and integrations (`topic: "api"`, API01–API21). |
 | `magento-xml-review` | Magento XML parsed and validated against the real XSD. |
 | `magento-frontend-review` | Per stack: Hyvä (Alpine.js, Tailwind, CSP), Luma (RequireJS, mixins, Knockout), templates and escaping. |
 | `magento-msi` | Source items vs salable quantity, reservations, stock and sales-channel resolution. |
@@ -572,6 +578,8 @@ rates all six assessment areas, and calls `format_review_report`. The user sees:
 > 4. Add composer.json with type magento2-module
 > 5. Add unit tests for the controller and re-run review_path
 >
+> 🛢️ **Database query checks:** 21/21 checked · 2 with issues (DB01, DB11) · 3 not applicable
+>
 > ⏱️ **Review time:** 1m 25s
 >
 > ---
@@ -592,6 +600,7 @@ modules, sprints and reviewers.
 | **2. Overall Assessment** | Architecture, Security, Code Quality, Test Coverage, Documentation and Production Readiness, each rated Good, Fair, Weak, Poor or Not assessed with a one-line reason. |
 | **3. Roadmap Recommendations** | P0–P3 items with the expected benefit, sorted by priority, duplicates dropped. |
 | **4. Next Steps** | Up to five actions in the order to do them. |
+| **Database query checks** | After any PHP, PHTML or XML review: how many of the 21 mandatory database checks (DB01–DB21) were checked, which have issues and which do not apply. The report is refused until every check has a verdict. |
 | **Review time** | From the first tool call of the review to the report. The clock restarts after each report or after 15 minutes without a tool call. |
 | **Footer** | A fixed closing line. Agents are told to return the report unchanged and add nothing after it. |
 
@@ -602,11 +611,11 @@ carry a status: Implemented, Partial or Missing.
 
 ## Checklist coverage
 
-The checklist has 30 categories and 755 checks. Each check is marked by how it is covered:
+The checklist has 30 categories and 762 checks. Each check is marked by how it is covered:
 
-- 🤖 **Rule-assisted (466):** a built-in rule flags candidates; the agent confirms them.
+- 🤖 **Rule-assisted (476):** a built-in rule flags candidates; the agent confirms them.
 - 🧰 **Tool-assisted (32):** needs an external analyzer.
-- 🧠 **AI-guided (257):** no reliable static rule exists (business logic, checkout, MSI salability);
+- 🧠 **AI-guided (254):** no reliable static rule exists (business logic, checkout, MSI salability);
   the checklist tells the agent what to read and check.
 
 <details>
@@ -617,11 +626,11 @@ The checklist has 30 categories and 755 checks. Each check is marked by how it i
 | C01 | PHP coding standards and syntax | 21 | 13 | 8 | 0 |
 | C02 | Magento architecture and design patterns | 22 | 14 | 0 | 8 |
 | C03 | Dependency Injection (DI) | 18 | 14 | 1 | 3 |
-| C04 | Database and collection operations | 24 | 16 | 0 | 8 |
+| C04 | Database and collection operations | 28 | 21 | 0 | 7 |
 | C05 | Models, Resource Models and Repositories | 17 | 5 | 0 | 12 |
 | C06 | Controllers and API implementation | 19 | 15 | 0 | 4 |
 | C07 | Exception handling and logging | 11 | 8 | 0 | 3 |
-| C08 | Plugins, Observers and Events | 25 | 16 | 1 | 8 |
+| C08 | Plugins, Observers and Events | 26 | 17 | 1 | 8 |
 | C09 | Cron Jobs, Queues and Consumers | 22 | 11 | 0 | 11 |
 | C10 | GraphQL and REST API | 27 | 19 | 0 | 8 |
 | C11 | Security and vulnerability audit | 58 | 56 | 1 | 1 |
@@ -640,14 +649,149 @@ The checklist has 30 categories and 755 checks. Each check is marked by how it i
 | C24 | LESS and CSS coding standards | 28 | 13 | 2 | 13 |
 | C25 | PHTML, HTML and templates | 26 | 19 | 0 | 7 |
 | C26 | Theme and frontend architecture | 21 | 11 | 0 | 10 |
-| C27 | Database schema and setup scripts | 22 | 10 | 0 | 12 |
-| C28 | Indexing, cache and performance | 43 | 24 | 0 | 19 |
-| C29 | Magento-specific business functionality | 71 | 12 | 0 | 59 |
+| C27 | Database schema and setup scripts | 23 | 12 | 0 | 11 |
+| C28 | Indexing, cache and performance | 43 | 25 | 0 | 18 |
+| C29 | Magento-specific business functionality | 72 | 13 | 0 | 59 |
 | C30 | Composer, module configuration and infrastructure | 54 | 38 | 2 | 14 |
 
 </details>
 
 Browse it in your client with `get_review_checklist` or the `magento-review://checklist` resource.
+
+### Focused reviews by topic
+
+Ask for one area only, for example "check only the database performance of app/code/Acme/Checkout",
+and the agent passes `topic` to the review tool. The server still scans everything in scope, then
+returns only that topic's findings, the AI-guided checks of its checklist categories and its
+mandatory checks; external analyzers are skipped by default. The report covers only that area.
+
+| Topic | Asked as | Covers |
+|---|---|---|
+| `database` | db, database, sql, queries, DB performance, query optimization, indexes, db_schema, collections, N+1 | C04 and C27, every `database` rule, and the 21 mandatory checks below. |
+| `catalog-eav` | eav, product collection, attributes, plp, category page, product listing, catalog performance | Product collection and EAV rules (reusing the database rules by name) and the 16 mandatory checks EAV01–EAV16 below. |
+| `api` | api, rest, graphql, webapi, resolvers, integration, headless | C10 and C15, API and integration rules (reusing database and EAV rules by name) and the 21 mandatory checks API01–API21 below. |
+
+Each topic is one folder, so a change to one area touches only that folder:
+
+```
+src/topics/
+  index.ts              registry: TOPICS = [databaseTopic, ...]
+  analyzers.ts          topic rules plugged into the PHP and XML analyzers
+  types.ts              ReviewTopic and TopicCheck
+  database/
+    index.ts            topic definition: aliases, checklist categories, skills, runners
+    checks.ts           mandatory checks DB01–DB21
+    php-rules.ts        PHP/phtml rules: queries in loops, N+1, columns, EAV, pagination, COUNT, plugins
+    schema-rules.ts     db_schema.xml rules: keys, indexes, column types
+  catalog-eav/
+    index.ts            topic definition (full reviews list it only when catalog code is in scope)
+    checks.ts           mandatory checks EAV01–EAV16
+    php-rules.ts        attribute, category, gallery, configurable-children lookups per product, SKU scans, EAV joins
+  api/
+    index.ts            topic definition (full reviews list it when API or integration code is in scope)
+    checks.ts           mandatory checks API01–API21
+    php-rules.ts        HTTP calls per item and in resolvers, timeouts, retries, payload logging, validation, responses
+    schema-rules.ts     schema.graphqls sensitive fields, GraphQL query limits in di.xml
+skills/magento-database-performance/   the skill for database-only requests
+skills/magento-performance/references/product-collections-and-eav.md   guide for EAV01–EAV16
+skills/magento-api-review/references/api-performance.md               guide for API01–API21
+```
+
+To add a topic (for example `security`): create `src/topics/<id>/` with `index.ts` (its `ReviewTopic`),
+`checks.ts` (its mandatory checks) and any rule files; add it to `TOPICS` in `src/topics/index.ts`;
+register its rule hooks in `src/topics/analyzers.ts`; add `skills/magento-<id>-.../SKILL.md` with a
+`references/` folder; and add a test. `list_review_topics` then shows it, and the review tools accept
+it as `topic`.
+
+### Mandatory database query checks (DB01–DB21)
+
+Database queries are the most common cause of slow Magento stores, so 21 database checks are
+mandatory in every review that touches PHP, phtml or XML. The evidence always lists all of them, with
+the rule hits for each, even when `checklist` is off or a focus is given, and `format_review_report`
+refuses to render the report until each one has a verdict (`pass`, `issue` or `not-applicable`).
+The report then shows one summary line, for example
+`🛢️ Database query checks: 21/21 checked · 2 with issues (DB01, DB11) · 3 not applicable`.
+
+| ID | Check | Rules that flag candidates |
+|----|-------|----------------------------|
+| DB01 | Never execute database queries inside a foreach loop unnecessarily | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.DB.SAVE_IN_LOOP`, `MAGENTO.DB.COUNT_IN_LOOP` |
+| DB02 | Avoid N+1 query problems | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.GQL.N_PLUS_ONE` |
+| DB03 | Load multiple records using collections instead of loading individual models repeatedly | `MAGENTO.DB.LOAD_IN_LOOP` |
+| DB04 | Select only the required columns instead of fetching every column | `MAGENTO.DB.SELECT_STAR`, `MAGENTO.DB.SELECT_NO_COLUMNS`, `MAGENTO.DB.SELECT_ALL_ATTRIBUTES` |
+| DB05 | Avoid unnecessary EAV attribute loading | `MAGENTO.DB.SELECT_ALL_ATTRIBUTES`, `MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE` |
+| DB06 | Avoid loading the same product or customer multiple times in one request | `MAGENTO.DB.REPEATED_LOAD`, `MAGENTO.DB.LOAD_IN_LOOP` |
+| DB07 | Always use appropriate database indexes | `DB.LOOKUP_COLUMN_NO_INDEX`, `DB.REDUNDANT_INDEX` |
+| DB08 | Add composite indexes when query conditions require them | `DB.REDUNDANT_INDEX` |
+| DB09 | Avoid unnecessary joins, especially on large catalog tables | `MAGENTO.DB.JOIN_EAV_VALUE_TABLE` |
+| DB10 | Avoid SELECT * in custom queries | `MAGENTO.DB.SELECT_STAR`, `MAGENTO.DB.SELECT_NO_COLUMNS` |
+| DB11 | Use pagination for large datasets | `MAGENTO.DB.UNBOUNDED_COLLECTION`, `MAGENTO.DB.SEARCH_CRITERIA_NO_PAGE`, `MAGENTO.DB.FETCH_UNBOUNDED`, `GQL.SCHEMA.PAGINATION` |
+| DB12 | Avoid fetching all products into PHP memory | `MAGENTO.DB.ALL_PRODUCTS`, `MAGENTO.DB.UNBOUNDED_COLLECTION`, `MAGENTO.DB.COUNT_COLLECTION` |
+| DB13 | Avoid unnecessary COUNT(*) queries on large tables | `MAGENTO.DB.COUNT_FOR_EXISTENCE`, `MAGENTO.DB.COUNT_IN_LOOP`, `MAGENTO.DB.COUNT_COLLECTION` |
+| DB14 | Avoid running the same query repeatedly when its result can be reused | `MAGENTO.DB.REPEATED_LOAD`, `MAGENTO.PERF.CONFIG_IN_LOOP`, `MAGENTO.QUOTE.COLLECT_TOTALS_REPEATED` |
+| DB15 | Use EXPLAIN to analyze expensive queries | AI-guided (no static rule possible) |
+| DB16 | Check slow query logs before deciding which indexes to add | AI-guided (no static rule possible) |
+| DB17 | Avoid database queries from template files | `TPL.BUSINESS_LOGIC` |
+| DB18 | Avoid database operations inside frequently executed plugins and observers | `MAGENTO.PLUGIN.DB_CALL`, `MAGENTO.OBSERVER.HEAVY_LOGIC`, `EVT.FREQUENT_EVENT` |
+| DB19 | Use correct database column types | `DB.COLUMN_DEFINITION`, `DB.COLUMN_TYPE_CHOICE`, `DB.IDENTITY_SIGNED` |
+| DB20 | Define primary keys and foreign keys/indexes appropriately | `DB.NO_PRIMARY_KEY`, `DB.FK_ON_DELETE`, `DB.FK_TYPE_MISMATCH`, `DB.LOOKUP_COLUMN_NO_INDEX` |
+| DB21 | Cart/checkout with many items: batch-load products, stock and prices, reuse calculated results | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.PERF.STOCK_IN_LOOP`, `MAGENTO.PERF.PRICE_IN_LOOP`, `MAGENTO.QUOTE.COLLECT_TOTALS_REPEATED` |
+
+
+### Mandatory product collection and EAV checks (EAV01–EAV16)
+
+Required in a `catalog-eav` review and in every full review whose scope touches catalog code
+(`Magento\Catalog`, product or category collections, `catalog_product_*` tables). The report shows
+`🗂️ Product collection and EAV checks: 16/16 checked · …`.
+
+| ID | Check | Rules that flag candidates |
+|----|-------|----------------------------|
+| EAV01 | Don't load every product attribute unnecessarily | `MAGENTO.DB.SELECT_ALL_ATTRIBUTES`, `MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE` |
+| EAV02 | Use addAttributeToSelect() for the required attributes | `MAGENTO.DB.SELECT_ALL_ATTRIBUTES` |
+| EAV03 | Avoid loading products individually in loops | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.DB.REPEATED_LOAD` |
+| EAV04 | Avoid unnecessary getCustomAttribute() calls that cause repeated loading | `MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE`, `MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP` |
+| EAV05 | Avoid loading media gallery data if not required | `MAGENTO.EAV.MEDIA_GALLERY_IN_LOOP` |
+| EAV06 | Avoid loading category information unnecessarily | `MAGENTO.EAV.CATEGORY_IN_LOOP` |
+| EAV07 | Avoid unnecessary stock and price calculations | `MAGENTO.PERF.STOCK_IN_LOOP`, `MAGENTO.PERF.PRICE_IN_LOOP` |
+| EAV08 | Avoid repeated category collection loading | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.DB.REPEATED_LOAD`, `MAGENTO.EAV.CATEGORY_IN_LOOP` |
+| EAV09 | Avoid loading configurable child products repeatedly | `MAGENTO.EAV.CHILDREN_IN_LOOP` |
+| EAV10 | Use pagination for product collections | `MAGENTO.DB.ALL_PRODUCTS`, `MAGENTO.DB.UNBOUNDED_COLLECTION` |
+| EAV11 | Avoid unnecessary getSize() calls | `MAGENTO.DB.COUNT_FOR_EXISTENCE`, `MAGENTO.DB.COUNT_IN_LOOP`, `MAGENTO.DB.COUNT_COLLECTION` |
+| EAV12 | Avoid loading complete product collections for a single SKU lookup | `MAGENTO.EAV.SKU_SCAN` |
+| EAV13 | Use appropriate indexed data where available | `MAGENTO.EAV.DIRECT_VALUE_TABLE_QUERY`, `MAGENTO.DB.JOIN_EAV_VALUE_TABLE` |
+| EAV14 | Review custom EAV attributes and their backend/frontend models | `MAGENTO.EAV.CUSTOM_ATTRIBUTE_MODEL` |
+| EAV15 | Avoid excessive joins and filters on EAV tables | `MAGENTO.EAV.MANY_ATTRIBUTE_JOINS`, `MAGENTO.DB.JOIN_EAV_VALUE_TABLE` |
+| EAV16 | Product listing (e.g. 48 products on a PLP): no per-product queries for inventory, category, price or custom attributes | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.PERF.STOCK_IN_LOOP`, `MAGENTO.PERF.PRICE_IN_LOOP`, `MAGENTO.EAV.CATEGORY_IN_LOOP`, `MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP`, `MAGENTO.EAV.MEDIA_GALLERY_IN_LOOP` |
+
+
+### Mandatory API checks (API01–API21)
+
+Required in an `api` review and in every full review whose scope has API or integration code
+(GraphQL resolvers, `schema.graphqls`, `webapi.xml`, `/Api/` code, outbound HTTP clients). The report shows
+`🔌 API checks: 21/21 checked · …`.
+
+| ID | Check | Rules that flag candidates |
+|----|-------|----------------------------|
+| API01 | Return only required response fields | `MAGENTO.API.FULL_DATA_RESPONSE`, `MAGENTO.DB.SELECT_ALL_ATTRIBUTES` |
+| API02 | Avoid returning complete product objects unnecessarily | `MAGENTO.API.FULL_DATA_RESPONSE`, `MAGENTO.EAV.FULL_LOAD_FOR_ATTRIBUTE` |
+| API03 | Implement pagination | `GQL.SCHEMA.PAGINATION`, `MAGENTO.DB.SEARCH_CRITERIA_NO_PAGE` |
+| API04 | Avoid loading entire collections in API requests | `MAGENTO.DB.UNBOUNDED_COLLECTION`, `MAGENTO.DB.ALL_PRODUCTS`, `MAGENTO.DB.FETCH_UNBOUNDED` |
+| API05 | Avoid N+1 queries in GraphQL resolvers | `MAGENTO.GQL.N_PLUS_ONE`, `MAGENTO.DB.LOAD_IN_LOOP` |
+| API06 | Use batch resolvers where appropriate | `MAGENTO.GQL.N_PLUS_ONE` |
+| API07 | Avoid duplicate resolver execution and repeated data fetching | `MAGENTO.DB.REPEATED_LOAD`, `MAGENTO.GQL.N_PLUS_ONE` |
+| API08 | Avoid unnecessary nested GraphQL queries | `GQL.QUERY_LIMITS_RAISED` |
+| API09 | Avoid making external API calls from individual product resolvers | `MAGENTO.API.HTTP_IN_RESOLVER`, `MAGENTO.API.HTTP_IN_LOOP` |
+| API10 | Implement request validation | `MAGENTO.API.ARGS_NOT_VALIDATED`, `PHP.MASS_ASSIGNMENT` |
+| API11 | Implement appropriate authentication and authorization | `WEBAPI.ANONYMOUS`, `MAGENTO.GQL.MISSING_AUTH`, `MAGENTO.SECURITY.IDOR`, `WEBAPI.MINE_WITHOUT_FORCE` |
+| API12 | Add rate limiting where appropriate | AI-guided (configuration, no static rule possible) |
+| API13 | Avoid exposing internal database IDs or sensitive information unnecessarily | `GQL.SCHEMA.SENSITIVE_FIELD`, `PHP.EXCEPTION.MESSAGE_EXPOSED` |
+| API14 | Avoid logging complete API payloads containing sensitive data | `MAGENTO.API.LOG_PAYLOAD`, `PHP.LOG.SENSITIVE_DATA` |
+| API15 | Use appropriate HTTP status codes | `MAGENTO.API.GENERIC_EXCEPTION`, `MAGENTO.GQL.EXCEPTION_TYPE` |
+| API16 | Avoid returning unnecessary nested data | `MAGENTO.API.FULL_DATA_RESPONSE` |
+| API17 | Implement timeouts for external API calls | `MAGENTO.PERF.HTTP_NO_TIMEOUT` |
+| API18 | Avoid indefinite waiting for external services | `MAGENTO.API.TIMEOUT_DISABLED`, `MAGENTO.PERF.SLEEP`, `MAGENTO.API.UNBOUNDED_RETRY` |
+| API19 | Implement retry mechanisms carefully | `MAGENTO.API.UNBOUNDED_RETRY` |
+| API20 | Avoid retrying non-idempotent operations without an idempotency strategy | `MAGENTO.API.RETRY_NON_IDEMPOTENT` |
+| API21 | Product API (e.g. pageSize=100): batch-load inventory, prices, categories, attributes and external data; no per-product calls | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.PERF.STOCK_IN_LOOP`, `MAGENTO.PERF.PRICE_IN_LOOP`, `MAGENTO.EAV.CATEGORY_IN_LOOP`, `MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP`, `MAGENTO.API.HTTP_IN_LOOP` |
 
 ---
 

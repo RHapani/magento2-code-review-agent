@@ -5,6 +5,7 @@
  */
 import { lineIndex, lineOf, mask } from "./source.js";
 import { makeFinding, ruleMap, type FileContext, type ReviewFinding } from "./types.js";
+import { GQL_TOPIC_HOOKS } from "../topics/analyzers.js";
 
 const R = ruleMap([
   {
@@ -91,7 +92,6 @@ export function analyzeGraphql(source: string, ctx: FileContext): ReviewFinding[
   const starts = lineIndex(source);
   const lines = source.split(/\r?\n/);
   const at = (l: number) => lines[l - 1] ?? "";
-  void ctx;
 
   const blockRe = /(extend\s+)?type\s+(Query|Mutation)\s*(@[^{]*)?\{/g;
   let bm: RegExpExecArray | null;
@@ -131,5 +131,6 @@ export function analyzeGraphql(source: string, ctx: FileContext): ReviewFinding[
       }
     }
   }
+  for (const hook of GQL_TOPIC_HOOKS) out.push(...hook({ source, code, starts, at, ctx }));
   return out;
 }

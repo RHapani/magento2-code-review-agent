@@ -5,7 +5,8 @@
  * tables, ...) are returned for cross-file checks in the project analyzer.
  */
 import path from "node:path";
-import { makeFinding, ruleMap, type FileContext, type ReviewFinding } from "../types.js";
+import { RULE_REGISTRY, makeFinding, ruleMap, type FileContext, type ReviewFinding } from "../types.js";
+import { XML_TOPIC_HOOKS } from "../../topics/analyzers.js";
 import { childrenNamed, parseXml, walk, type XmlElement } from "./parser.js";
 
 export type XmlType =
@@ -166,12 +167,6 @@ const R = ruleMap([
   { id: "CRON.EVERY_MINUTE", category: "cron", severity: "low", confidence: "high", title: "Cron job scheduled every minute", explanation: "Every-minute jobs can overlap and load the database continuously.", recommendation: "Use a lower frequency or a queue consumer; make the job idempotent and locked.", manual: true, kinds: XML_KIND },
   { id: "QUEUE.CONSUMER_INVALID", category: "queue", severity: "high", confidence: "high", title: "Queue consumer without name/queue/handler", explanation: "The consumer cannot start or process messages.", recommendation: "Declare name, queue and handler (Class::method) or consumerInstance.", kinds: XML_KIND },
   { id: "QUEUE.MAX_MESSAGES", category: "queue", severity: "low", confidence: "medium", title: "Consumer without maxMessages", explanation: "Long-running consumers leak memory and keep stale code after deploys.", recommendation: "Set maxMessages (and configure consumers_wait_for_messages / cron runner).", kinds: XML_KIND },
-  { id: "DB.NO_PRIMARY_KEY", category: "database", severity: "high", confidence: "high", title: "Table without primary key", explanation: "Tables without a PK break replication, updates and performance.", recommendation: "Add <constraint xsi:type=\"primary\" referenceId=\"PRIMARY\"> on an identity column.", kinds: XML_KIND },
-  { id: "DB.COLUMN_DEFINITION", category: "database", severity: "medium", confidence: "high", title: "Incomplete column definition", explanation: "Missing type/length/precision leads to unexpected defaults (varchar 255, decimal 10,0) or failures.", recommendation: "Declare xsi:type, length (varchar), precision/scale (decimal), nullable and default explicitly.", kinds: XML_KIND },
-  { id: "DB.FK_ON_DELETE", category: "database", severity: "low", confidence: "high", title: "Foreign key without onDelete", explanation: "Default behaviour may block deletions or orphan rows.", recommendation: "Set onDelete=\"CASCADE\" / \"SET NULL\" / \"NO ACTION\" explicitly.", kinds: XML_KIND },
-  { id: "DB.DESTRUCTIVE_CHANGE", category: "database", severity: "medium", confidence: "medium", title: "disabled=\"true\" removes a table/column/index", explanation: "Declarative schema drops disabled elements on setup:upgrade, destroying production data.", recommendation: "Confirm data migration/backup and that no code still uses it.", manual: true, kinds: XML_KIND },
-  { id: "DB.TABLE_COMMENT", category: "database", severity: "low", confidence: "high", title: "Table without comment", explanation: "Comments document ownership/purpose of custom tables.", recommendation: "Add comment=\"...\" to the table.", kinds: XML_KIND },
-  { id: "DB.IDENTITY_SIGNED", category: "database", severity: "low", confidence: "medium", title: "Identity column not unsigned", explanation: "Signed identity columns halve the ID range and mismatch core FKs (unsigned).", recommendation: "Set unsigned=\"true\" on identity int columns.", kinds: XML_KIND },
   { id: "LAYOUT.CACHEABLE_FALSE", category: "cache", severity: "high", confidence: "high", title: "cacheable=\"false\" disables full-page cache for the whole page", explanation: "One non-cacheable block makes every page using this handle uncacheable (Varnish/Fastly/FPC).", recommendation: "Remove cacheable=\"false\"; load private data via customer-data sections/AJAX.", kinds: XML_KIND },
   { id: "LAYOUT.ACTION_METHOD", category: "layout", severity: "low", confidence: "high", title: "Deprecated <action method> in layout", explanation: "Layout actions call block methods directly and are deprecated.", recommendation: "Use <arguments> on the block instead.", kinds: XML_KIND },
   { id: "LAYOUT.REMOTE_ASSET", category: "performance", severity: "medium", confidence: "high", title: "Remote CSS/JS added in layout head", explanation: "Third-party assets in head are render-blocking and need CSP whitelisting.", recommendation: "Self-host or load asynchronously; add CSP whitelist entries.", manual: true, kinds: XML_KIND },
@@ -233,7 +228,7 @@ export function analyzeXml(source: string, ctx: FileContext): XmlAnalysis {
   const out: ReviewFinding[] = [];
   const lines = source.split(/\r?\n/);
   const at = (l: number) => lines[l - 1] ?? "";
-  const add = (id: string, line: number, overrides: Partial<ReviewFinding> = {}) => out.push(makeFinding(R[id], line, at(line), overrides));
+  const add = (id: string, line: number, overrides: Partial<ReviewFinding> = {}) => out.push(makeFinding(R[id] ?? RULE_REGISTRY.get(id)!, line, at(line), overrides));
 
   const doc = parseXml(source);
   for (const e of doc.errors.slice(0, 10)) add("XML.MALFORMED", e.line, { title: `Malformed XML: ${e.message}` });
@@ -497,49 +492,9 @@ export function analyzeXml(source: string, ctx: FileContext): XmlAnalysis {
         if (req) facts.classRefs.push({ className: req, line: t.line, context: "communication request", allowInterface: true });
       }
       break;
-    case "db_schema": {
-      const tables = new Map<string, number>();
-      for (const table of childrenNamed(root, "table")) {
-        const tname = table.attrs.name ?? "";
-        dup(tables, tname, table.line, `table ${tname}`);
-        if (table.attrs.disabled === "true") add("DB.DESTRUCTIVE_CHANGE", table.line, { title: `Table ${tname} disabled (will be dropped)` });
-        const isNewTable = table.children.some(c => c.name === "constraint" || c.name === "column");
-        if (isNewTable && !table.attrs.comment) add("DB.TABLE_COMMENT", table.line, { title: `Table ${tname} has no comment` });
-        const cols = new Map<string, number>();
-        const refs = new Map<string, number>();
-        const info = { name: tname, line: table.line, columns: [] as string[], indexes: [] as string[], constraints: [] as string[] };
-        let hasPk = false;
-        for (const c of table.children) {
-          if (c.name === "column") {
-            const cname = c.attrs.name ?? "";
-            dup(cols, cname, c.line, `column ${tname}.${cname}`);
-            info.columns.push(cname);
-            const t = c.attrs["xsi:type"];
-            if (c.attrs.disabled === "true") add("DB.DESTRUCTIVE_CHANGE", c.line, { title: `Column ${tname}.${cname} disabled (will be dropped)` });
-            else if (!t) add("DB.COLUMN_DEFINITION", c.line, { title: `Column ${tname}.${cname} has no xsi:type` });
-            else if (t === "varchar" && !c.attrs.length) add("DB.COLUMN_DEFINITION", c.line, { severity: "low", title: `varchar ${tname}.${cname} without length (defaults to 255)` });
-            else if (t === "decimal" && (!c.attrs.precision || !c.attrs.scale)) add("DB.COLUMN_DEFINITION", c.line, { title: `decimal ${tname}.${cname} without precision/scale` });
-            if (c.attrs.identity === "true" && /int$/.test(t ?? "") && c.attrs.unsigned !== "true") add("DB.IDENTITY_SIGNED", c.line, { title: `Identity ${tname}.${cname} is signed` });
-          } else if (c.name === "constraint") {
-            const ref = c.attrs.referenceId ?? "";
-            dup(refs, ref, c.line, `constraint ${ref}`);
-            info.constraints.push(ref);
-            if (c.attrs["xsi:type"] === "primary") hasPk = true;
-            if (c.attrs["xsi:type"] === "foreign" && !c.attrs.onDelete) add("DB.FK_ON_DELETE", c.line, { title: `Foreign key ${ref} without onDelete` });
-            if (c.attrs.disabled === "true") add("DB.DESTRUCTIVE_CHANGE", c.line, { title: `Constraint ${ref} disabled (will be dropped)` });
-          } else if (c.name === "index") {
-            const ref = c.attrs.referenceId ?? "";
-            dup(refs, ref, c.line, `index ${ref}`);
-            info.indexes.push(ref);
-            if (c.attrs.disabled === "true") add("DB.DESTRUCTIVE_CHANGE", c.line, { title: `Index ${ref} disabled (will be dropped)` });
-          }
-        }
-        // A table node that only adds columns to a core table doesn't need its own PK.
-        if (!hasPk && isNewTable && !/^(catalog_|sales_|quote|customer_|cms_|store|eav_|cataloginventory_|inventory_)/.test(tname)) add("DB.NO_PRIMARY_KEY", table.line, { title: `Table ${tname} has no primary key` });
-        facts.tables.push(info);
-      }
+    case "db_schema":
+      // Database topic: src/topics/database/schema-rules.ts
       break;
-    }
     case "extension_attributes":
       for (const ea of childrenNamed(root, "extension_attributes")) {
         const f = cls(ea.attrs.for);
@@ -636,6 +591,8 @@ export function analyzeXml(source: string, ctx: FileContext): XmlAnalysis {
     default:
       break;
   }
+  for (const hook of XML_TOPIC_HOOKS) if (hook.type === type) hook.run({ root, path: ctx.path, add, dup, facts });
+
   return { findings: out, facts, parseOk: doc.errors.length === 0 };
 }
 

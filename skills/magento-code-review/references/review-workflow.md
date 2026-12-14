@@ -31,6 +31,9 @@ Load the focused skill whose area dominates the findings or the user's question.
 | DI, plugins, observers, service contracts | magento-architecture | C02, C03, C05, C08 |
 | XSS, SQL, CSRF, ACL, secrets | magento-security | C11, C21, C25 |
 | Speed, caching, N+1, indexers | magento-performance | C04, C22, C28 |
+| Database only: queries, N+1, indexes, DB01–DB21 (call with `topic: "database"`) | magento-database-performance | C04, C27 |
+| Product collections, EAV attributes, PLP per-product queries, EAV01–EAV16 (call with `topic: "catalog-eav"`) | magento-performance | C28 |
+| REST/GraphQL performance and safety, integrations, API01–API21 (call with `topic: "api"`) | magento-api-review | C10, C15 |
 | `db_schema.xml`, patches, queries | magento-database | C04, C27 |
 | REST, GraphQL, integrations | magento-api-review | C06, C10, C15 |
 | Any Magento XML | magento-xml-review | C12–C17 |
