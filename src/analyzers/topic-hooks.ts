@@ -57,3 +57,6 @@ export interface GqlScan {
 }
 
 export type GqlTopicHook = (scan: GqlScan) => ReviewFinding[];
+
+/** A topic's whole-file check for JS, LESS/CSS or template files (masked texts + context). */
+export type TextTopicHook = (t: Texts, ctx: FileContext) => ReviewFinding[];

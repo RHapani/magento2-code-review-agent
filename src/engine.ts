@@ -18,7 +18,7 @@ import { analyzeJs } from "./analyzers/javascript.js";
 import { analyzePhp } from "./analyzers/php-heuristics.js";
 import { projectChecks } from "./analyzers/project.js";
 import { analyzeStyles } from "./analyzers/styles.js";
-import { analyzeTemplate } from "./analyzers/templates.js";
+import { analyzeEmailTemplate, analyzeTemplate } from "./analyzers/templates.js";
 import type { FileContext, FileKind, ReviewFinding } from "./analyzers/types.js";
 import { analyzeXml, type XmlFacts } from "./analyzers/xml/magento-xml.js";
 import { categoriesForKinds, ruleToItems, type ChecklistCategory } from "./checklist/catalog.js";
@@ -134,6 +134,8 @@ function analyzeOne(source: string, ctx: FileContext, extra: { root: string; loc
     case "phtml":
     case "html":
       return { findings: analyzeTemplate(source, ctx) };
+    case "email":
+      return { findings: analyzeEmailTemplate(source, ctx) };
     case "xml": {
       const r = analyzeXml(source, ctx);
       return { findings: r.findings, facts: r.facts };

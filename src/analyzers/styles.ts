@@ -5,6 +5,7 @@
 import { lineOf, mask, maxDepth } from "./source.js";
 import { runPatternRules, texts, type PatternRule } from "./rule-engine.js";
 import { defineRules, makeFinding, ruleMap, type FileContext, type ReviewFinding } from "./types.js";
+import { STYLE_TOPIC_HOOKS } from "../topics/analyzers.js";
 
 const STYLE: Array<"less" | "css"> = ["less", "css"];
 
@@ -128,6 +129,7 @@ const R = ruleMap([
 export function analyzeStyles(source: string, ctx: FileContext): ReviewFinding[] {
   const t = texts(source, mask(source, ctx.kind === "less" ? "less" : "css"));
   const out = runPatternRules(patternRules, t, ctx);
+  for (const hook of STYLE_TOPIC_HOOKS) out.push(...hook(t, ctx));
   const at = (l: number) => t.lines[l - 1] ?? "";
 
   if (ctx.kind === "less") {

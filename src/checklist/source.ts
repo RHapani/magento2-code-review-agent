@@ -252,10 +252,10 @@ export const CHECKLIST_SOURCE = String.raw`
 - SQL injection. {auto:MAGENTO.DB.SQL_INJECTION,MAGENTO.DB.WHERE_CONCAT}
 - Command injection. {auto:PHP.SHELL_EXEC,PHP.EVAL}
 - LDAP injection where applicable.
-- Unsafe dynamic query construction. {auto:MAGENTO.DB.SQL_INJECTION}
+- Unsafe dynamic query construction. {auto:MAGENTO.SQL.REQUEST_IDENTIFIER,MAGENTO.SQL.EXPR_VARIABLE,MAGENTO.SQL.IN_IMPLODE,MAGENTO.DB.SQL_INJECTION}
 - Unvalidated request parameters. {auto:PHP.SUPERGLOBAL,PHP.MASS_ASSIGNMENT}
-- Unsafe file uploads. {auto:PHP.FILE.UPLOAD}
-- Path traversal. {auto:PHP.PATH_TRAVERSAL,PHP.FILE.WRITE}
+- Unsafe file uploads. {auto:MAGENTO.SEC.UPLOAD_NO_ALLOWLIST,MAGENTO.SEC.UPLOAD_DANGEROUS_EXT,PHP.FILE.UPLOAD}
+- Path traversal. {auto:MAGENTO.SEC.ARCHIVE_EXTRACT,PHP.PATH_TRAVERSAL,PHP.FILE.WRITE}
 - Local file inclusion. {auto:PHP.FILE.INCLUDE_VARIABLE}
 - Remote file inclusion. {auto:PHP.FILE.INCLUDE_VARIABLE}
 - SSRF. {auto:PHP.SSRF}
@@ -263,19 +263,19 @@ export const CHECKLIST_SOURCE = String.raw`
 - Insecure deserialization. {auto:PHP.UNSAFE.DESERIALIZE,PHP.NATIVE_SERIALIZE,PHP.XXE}
 ### Output security
 - Reflected XSS. {auto:TPL.XSS.UNESCAPED_OUTPUT} {tool:phpcs}
-- Stored XSS. {auto:TPL.XSS.UNESCAPED_OUTPUT}
+- Stored XSS. {auto:MAGENTO.SEC.GRID_RENDERER_RAW,UI.GRID_HTML_CELL,EMAIL.RAW_VAR,TPL.XSS.UNESCAPED_OUTPUT}
 - DOM-based XSS. {auto:JS.DOM_XSS,TPL.DOM_XSS,JS.JQUERY_HTML}
 - Missing HTML escaping. {auto:TPL.XSS.UNESCAPED_OUTPUT}
-- Missing JavaScript escaping. {auto:TPL.XSS.WRONG_CONTEXT}
+- Missing JavaScript escaping. {auto:TPL.XSS.JSON_ENCODE,TPL.XSS.WRONG_CONTEXT}
 - Missing URL escaping. {auto:TPL.XSS.WRONG_CONTEXT}
 - Unsafe HTML rendering. {auto:TPL.ALPINE.X_HTML,TPL.KO.HTML_BINDING}
 - Unsafe inline JavaScript. {auto:TPL.CSP.INLINE_SCRIPT,TPL.CSP.INLINE_HANDLER}
 - Unsafe use of innerHTML. {auto:JS.DOM_XSS,TPL.DOM_XSS}
-- Unsafe template rendering. {auto:TPL.XSS.UNESCAPED_OUTPUT}
+- Unsafe template rendering. {auto:MAGENTO.SEC.TEMPLATE_FILTER_INPUT,TPL.XSS.NOESCAPE_DYNAMIC,TPL.XSS.UNESCAPED_OUTPUT}
 ### Authentication and authorization
 - Missing ACL validation. {auto:MAGENTO.CONTROLLER.ADMIN_ACL,SYSTEM.SECTION_ACL,MENU.NO_RESOURCE,UI.ACL_MISSING}
-- Missing customer authorization. {auto:MAGENTO.GQL.MISSING_AUTH,MAGENTO.SECURITY.IDOR}
-- Insecure admin controllers. {auto:MAGENTO.CONTROLLER.ADMIN_ACL}
+- Missing customer authorization. {auto:MAGENTO.SECURITY.CUSTOMER_ID_FROM_INPUT,MAGENTO.SECURITY.LOGIN_CHECK,MAGENTO.GQL.MISSING_AUTH,MAGENTO.SECURITY.IDOR}
+- Insecure admin controllers. {auto:MAGENTO.CONTROLLER.ADMIN_RESOURCE_GENERIC,MAGENTO.CONTROLLER.ADMIN_ACL}
 - Unauthorized API access. {auto:WEBAPI.ANONYMOUS}
 - Privilege escalation. {auto:PHP.MASS_ASSIGNMENT}
 - Broken access control. {auto:MAGENTO.CONTROLLER.ADMIN_ACL,ACL.UNDEFINED_RESOURCE}
@@ -283,30 +283,30 @@ export const CHECKLIST_SOURCE = String.raw`
 - Improper guest access. {auto:WEBAPI.ANONYMOUS}
 - Missing ownership checks. {auto:MAGENTO.SECURITY.IDOR}
 ### Application security
-- CSRF vulnerabilities. {auto:MAGENTO.CONTROLLER.CSRF_DISABLED}
+- CSRF vulnerabilities. {auto:MAGENTO.CONTROLLER.GET_STATE_CHANGE,MAGENTO.CONTROLLER.FORM_KEY_OVERRIDE,MAGENTO.SEC.WEBHOOK_NO_SIGNATURE,MAGENTO.CONTROLLER.CSRF_DISABLED}
 - Missing form key validation where required. {auto:TPL.FORM_KEY}
-- Insecure cookies. {auto:PHP.COOKIE.NATIVE}
+- Insecure cookies. {auto:MAGENTO.SEC.COOKIE_INSECURE,PHP.COOKIE.NATIVE}
 - Session fixation. {auto:PHP.COOKIE.NATIVE}
 - Sensitive information exposure. {auto:PHP.INFO_DISCLOSURE,PHP.EXCEPTION.MESSAGE_EXPOSED,SECURITY.SECRET_FILE_TRACKED}
 - Hardcoded credentials. {auto:PHP.HARDCODED_SECRET,JS.HARDCODED_SECRET,INFRA.SECRET_IN_FILE,CONFIG.DEFAULT_SECRET}
-- API key exposure. {auto:PHP.HARDCODED_SECRET,JS.HARDCODED_SECRET}
+- API key exposure. {auto:MAGENTO.SEC.SECRET_IN_FRONTEND,TPL.SECRET_IN_HTML_COMMENT,PHP.HARDCODED_SECRET,JS.HARDCODED_SECRET}
 - Password exposure in logs. {auto:PHP.LOG.SENSITIVE_DATA}
-- Payment data exposure. {auto:PHP.LOG.SENSITIVE_DATA,JS.SENSITIVE_STORAGE}
+- Payment data exposure. {auto:MAGENTO.SEC.CARD_DATA_STORED,PHP.LOG.SENSITIVE_DATA,JS.SENSITIVE_STORAGE}
 - Weak random number generation. {auto:PHP.WEAK_RANDOM}
-- Weak cryptographic implementation. {auto:PHP.WEAK_CRYPTO}
+- Weak cryptographic implementation. {auto:MAGENTO.SEC.CUSTOM_CRYPTO,MAGENTO.SEC.TLS_VERIFY_DISABLED,MAGENTO.SEC.TIMING_UNSAFE_COMPARE,PHP.WEAK_CRYPTO}
 - Insecure file permissions. {auto:PHP.FILE.PERMISSIONS,INFRA.WORLD_WRITABLE}
 - Unsafe shell execution. {auto:PHP.SHELL_EXEC}
-- Missing security headers. {auto:NGINX.SECURITY_HEADERS}
-- CSP violations. {auto:TPL.CSP.INLINE_SCRIPT,TPL.CSP.INLINE_HANDLER,CSP.WILDCARD,JS.EVAL}
+- Missing security headers. {auto:MAGENTO.SEC.FRAME_OPTIONS,MAGENTO.SEC.CORS_WILDCARD,NGINX.SECURITY_HEADERS}
+- CSP violations. {auto:CSP.UNSAFE_POLICY,TPL.CSP.INLINE_SCRIPT,TPL.CSP.INLINE_HANDLER,CSP.WILDCARD,JS.EVAL}
 - Outdated vulnerable dependencies. {tool:composer-audit}
 - Unsafe third-party library usage. {auto:TPL.EXTERNAL_SCRIPT,JS.DYNAMIC_SCRIPT} {tool:composer-audit}
 ### Magento-specific security
 - Check etc/acl.xml. {auto:ACL.ID_FORMAT,ACL.MISSING_TITLE,ACL.UNDEFINED_RESOURCE}
-- Check etc/webapi.xml. {auto:WEBAPI.ANONYMOUS,WEBAPI.MINE_WITHOUT_FORCE,WEBAPI.INVALID}
+- Check etc/webapi.xml. {auto:WEBAPI.GENERIC_RESOURCE,WEBAPI.ANONYMOUS,WEBAPI.MINE_WITHOUT_FORCE,WEBAPI.INVALID}
 - Check admin route authorization. {auto:MAGENTO.CONTROLLER.ADMIN_ACL}
 - Check backend form protection. {auto:TPL.FORM_KEY,UI.ACL_MISSING}
 - Check customer session validation. {auto:MAGENTO.SECURITY.IDOR}
-- Check secure configuration handling. {auto:SYSTEM.OBSCURE_NOT_ENCRYPTED,CONFIG.DEFAULT_SECRET}
+- Check secure configuration handling. {auto:CONFIG.SECURITY_WEAKENED,MAGENTO.SEC.SECURITY_CONFIG_CHANGED,SYSTEM.OBSCURE_NOT_ENCRYPTED,CONFIG.DEFAULT_SECRET}
 - Check encryption/decryption usage. {auto:PHP.WEAK_CRYPTO}
 - Check Magento serializer usage. {auto:PHP.NATIVE_SERIALIZE,PHP.UNSAFE.DESERIALIZE}
 - Check file upload validation. {auto:PHP.FILE.UPLOAD}

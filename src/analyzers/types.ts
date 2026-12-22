@@ -32,6 +32,7 @@ export type FileKind =
   | "js"
   | "requirejs-config"
   | "html"
+  | "email"
   | "less"
   | "css"
   | "graphqls"

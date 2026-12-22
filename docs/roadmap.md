@@ -95,3 +95,9 @@
 - restored the `get_server_info` tool in the source (it was only in the bundle)
 - second topic `catalog-eav`: 16 mandatory product collection and EAV checks (EAV01–EAV16, including 48 products on a PLP without per-product queries), required in focused reviews and in full reviews that touch catalog code; 8 new rules in `src/topics/catalog-eav/`; `magento-performance` skill gets `references/product-collections-and-eav.md`
 - third topic `api`: 21 mandatory REST/GraphQL checks (API01–API21, including a 100-product API page without per-product lookups), required in focused reviews and in full reviews with API or integration code; 11 new rules in `src/topics/api/`; GraphQL schema topic hooks; `magento-api-review` skill gets `references/api-performance.md`; `topic` accepts aliases
+
+## v0.8.0 – Full performance checklist (delivered)
+- fourth topic `performance`: 74 mandatory checks PERF-DB-001 … PERF-OPS-005 (ids as in the checklist), required in focused performance reviews; report check ids may now use the `PERF-DB-001` form
+- 21 new rules in `src/topics/performance/`; `magento-performance` skill gets `references/performance-checklist.md`
+- fifth topic `security`: 107 mandatory checks SEC-XSS-001 … SEC-MISC-007 (ids as in the checklist), required in focused security reviews; 53 new rules in `src/topics/security/` (PHP, XML and email templates, new file kind `email`); `magento-security` skill gets `references/security-checklist.md`
+- sixth topic `frontend`: 57 mandatory checks FE-LAYOUT-001 … FE-EMAIL-004, required in focused frontend reviews; 36 new rules in `src/topics/frontend/` (templates, Luma JS/LESS, layout, email templates); `magento-frontend-review` skill gets `references/frontend-checklist.md`

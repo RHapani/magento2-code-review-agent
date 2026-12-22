@@ -11,7 +11,7 @@ A local, **read-only** code reviewer for **Magento 2 and Adobe Commerce**, built
 [MCP](https://modelcontextprotocol.io) server plus a set of review skills for **Claude Code** and **Cursor**.
 
 Point it at a whole project, one module, a theme, a single file or just the lines you changed in Git.
-It parses the code, runs 294 Magento-aware rules and your installed analyzers, maps every result to a
+It parses the code, runs 404 Magento-aware rules and your installed analyzers, maps every result to a
 30-category, 762-check review checklist, and hands your AI agent verified evidence. The agent then
 confirms each finding in the code and answers in one fixed, easy-to-read report.
 
@@ -57,7 +57,7 @@ defined anywhere, or whether a template belongs to a Hyvä theme. This server si
 
 | | What it brings |
 |---|---|
-| **Magento knowledge** | 294 built-in rules for PHP, phtml, Magento XML, JavaScript/RequireJS, Hyvä/Alpine.js, LESS/CSS, GraphQL, `composer.json` and infrastructure files (Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`). |
+| **Magento knowledge** | 404 built-in rules for PHP, phtml, Magento XML, JavaScript/RequireJS, Hyvä/Alpine.js, LESS/CSS, GraphQL, `composer.json` and infrastructure files (Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`). |
 | **Cross-file checks** | Resolves classes through PSR-4 (app/code, `vendor/composer/autoload_psr4.php`, root `composer.json`) and checks plugins, preferences, observers, routes/frontName conflicts, ACL references, the `db_schema` whitelist, layout templates, RequireJS maps, theme overrides, indexers/mview and queues across the whole project. |
 | **Real XML validation** | Magento XML is parsed with line numbers for 30 file types, and validated against the real XSDs from `vendor/magento` (through `xmllint`, or PHP ext-dom when `xmllint` is missing). It is never judged as plain text. |
 | **Stack awareness** | Detects Hyvä, Luma, Breeze or PWA Studio per theme and per file, plus MSI. Hyvä code is never held to RequireJS or Knockout rules. |
@@ -437,13 +437,13 @@ them only when a review needs them.
 | `magento-code-review` | **Start here.** Any review: project, module, folder, theme, file, or a diff. |
 | `magento-review-report` | The fixed four-section final answer through `format_review_report`. |
 | `magento-architecture` | Module boundaries, service contracts, DI, factories, proxies, preferences, virtual types, plugins, observers. |
-| `magento-security` | Escaping and XSS, CSP, SQL from input, CSRF/form keys, admin ACL, web API access, file paths, SSRF, unserialize. |
-| `magento-performance` | Full page cache breakers, cache tags, private content, GraphQL cache, N+1 loads, unpaged collections, product collection and EAV loading (`topic: "catalog-eav"`, EAV01–EAV16). |
+| `magento-security` | Escaping and XSS, CSP, SQL from input, CSRF/form keys, admin ACL, web API access, file paths, SSRF, unserialize, and the full security checklist (`topic: "security"`, 107 checks). |
+| `magento-performance` | Full page cache breakers, cache tags, private content, GraphQL cache, N+1 loads, unpaged collections, product collection and EAV loading (`topic: "catalog-eav"`, EAV01–EAV16), and the full performance checklist (`topic: "performance"`, 74 checks). |
 | `magento-database-performance` | Database-only reviews (`topic: "database"`): the 21 checks DB01–DB21, queries, N+1, indexes, keys, column types. |
 | `magento-database` | Declarative schema, whitelist, data and schema patches, query builder use. |
 | `magento-api-review` | REST, SOAP and GraphQL: `webapi.xml` access, service interfaces, schema and resolvers, API performance and integrations (`topic: "api"`, API01–API21). |
 | `magento-xml-review` | Magento XML parsed and validated against the real XSD. |
-| `magento-frontend-review` | Per stack: Hyvä (Alpine.js, Tailwind, CSP), Luma (RequireJS, mixins, Knockout), templates and escaping. |
+| `magento-frontend-review` | Per stack: Hyvä (Alpine.js, Tailwind, CSP), Luma (RequireJS, mixins, Knockout), templates and escaping, and the full frontend checklist (`topic: "frontend"`, 57 checks). |
 | `magento-msi` | Source items vs salable quantity, reservations, stock and sales-channel resolution. |
 | `magento-scalability` | Cron groups, locks, message queues and consumers, shared cache and sessions for multi-node setups. |
 | `magento-testing` | Unit, integration and API functional tests, fixtures, MFTF. |
@@ -670,6 +670,9 @@ mandatory checks; external analyzers are skipped by default. The report covers o
 | `database` | db, database, sql, queries, DB performance, query optimization, indexes, db_schema, collections, N+1 | C04 and C27, every `database` rule, and the 21 mandatory checks below. |
 | `catalog-eav` | eav, product collection, attributes, plp, category page, product listing, catalog performance | Product collection and EAV rules (reusing the database rules by name) and the 16 mandatory checks EAV01–EAV16 below. |
 | `api` | api, rest, graphql, webapi, resolvers, integration, headless | C10 and C15, API and integration rules (reusing database and EAV rules by name) and the 21 mandatory checks API01–API21 below. |
+| `performance` | performance, perf, speed, slow, caching, fpc, indexers, frontend performance | The full performance checklist: 74 mandatory checks PERF-DB-001 … PERF-OPS-005 (see below), every performance and cache rule. Focused reviews only. |
+| `security` | security, sec, vulnerabilities, owasp, xss, sqli, csrf, acl, pci | The full security checklist: 107 mandatory checks SEC-XSS-001 … SEC-MISC-007 (see below), every security rule, composer audit. Focused reviews only. |
+| `frontend` | frontend, theme, hyva, luma, layout, templates, js, less, tailwind, alpine, a11y, email templates | The full frontend checklist: 57 mandatory checks FE-LAYOUT-001 … FE-EMAIL-004 (see below). Focused reviews only. |
 
 Each topic is one folder, so a change to one area touches only that folder:
 
@@ -692,12 +695,34 @@ src/topics/
     checks.ts           mandatory checks API01–API21
     php-rules.ts        HTTP calls per item and in resolvers, timeouts, retries, payload logging, validation, responses
     schema-rules.ts     schema.graphqls sensitive fields, GraphQL query limits in di.xml
+  performance/
+    index.ts            topic definition (focused reviews only)
+    checks.ts           mandatory checks PERF-DB-001 … PERF-OPS-005 (74)
+    php-rules.ts        query, indexer, cache, session, logging and render rules
+    xml-rules.ts        plugins on hot classes, ESI ttl, head scripts
+  security/
+    index.ts            topic definition (focused reviews only)
+    checks.ts           mandatory checks SEC-XSS-001 … SEC-MISC-007 (107)
+    php-rules.ts        pattern rules and a request-taint pass (SQL identifiers, prices, dynamic calls, template filter, layout, logs, mail)
+    xml-rules.ts        CSP relaxations, security defaults in config.xml, html grid cells, generic web API ACL
+    email-rules.ts      {{var x|raw}} in email templates
+  frontend/
+    index.ts            topic definition (focused reviews only)
+    checks.ts           mandatory checks FE-LAYOUT-001 … FE-EMAIL-004 (57)
+    template-rules.ts   docblocks, helpers, echo style, translations, inline style/require, Alpine CSP, a11y
+    js-rules.ts         Luma JS and requirejs-config rules (never on Hyvä)
+    style-rules.ts      Luma LESS rules
+    xml-rules.ts        layout override files, names, default handle, moves, template prefixes
+    email-rules.ts      email template structure, TransportBuilder store and sender
 skills/magento-database-performance/   the skill for database-only requests
 skills/magento-performance/references/product-collections-and-eav.md   guide for EAV01–EAV16
 skills/magento-api-review/references/api-performance.md               guide for API01–API21
+skills/magento-performance/references/performance-checklist.md       guide for the 74 PERF checks
+skills/magento-security/references/security-checklist.md             guide for the 107 SEC checks
+skills/magento-frontend-review/references/frontend-checklist.md      guide for the 57 FE checks
 ```
 
-To add a topic (for example `security`): create `src/topics/<id>/` with `index.ts` (its `ReviewTopic`),
+To add a topic (for example `frontend`): create `src/topics/<id>/` with `index.ts` (its `ReviewTopic`),
 `checks.ts` (its mandatory checks) and any rule files; add it to `TOPICS` in `src/topics/index.ts`;
 register its rule hooks in `src/topics/analyzers.ts`; add `skills/magento-<id>-.../SKILL.md` with a
 `references/` folder; and add a test. `list_review_topics` then shows it, and the review tools accept
@@ -792,6 +817,73 @@ Required in an `api` review and in every full review whose scope has API or inte
 | API19 | Implement retry mechanisms carefully | `MAGENTO.API.UNBOUNDED_RETRY` |
 | API20 | Avoid retrying non-idempotent operations without an idempotency strategy | `MAGENTO.API.RETRY_NON_IDEMPOTENT` |
 | API21 | Product API (e.g. pageSize=100): batch-load inventory, prices, categories, attributes and external data; no per-product calls | `MAGENTO.DB.LOAD_IN_LOOP`, `MAGENTO.PERF.STOCK_IN_LOOP`, `MAGENTO.PERF.PRICE_IN_LOOP`, `MAGENTO.EAV.CATEGORY_IN_LOOP`, `MAGENTO.EAV.ATTRIBUTE_LOOKUP_IN_LOOP`, `MAGENTO.API.HTTP_IN_LOOP` |
+
+
+### Performance checklist (PERF-DB-001 … PERF-OPS-005)
+
+Ask for a performance review ("check performance of app/code/Acme/Catalog") and the agent passes
+`topic: "performance"`. The evidence lists all 74 checks with their rule hits and the report is refused
+until each has a verdict. It shows `⚡ Performance checks: 74/74 checked · …`. The full table, with the rules
+behind each check, is in `skills/magento-performance/references/performance-checklist.md`.
+
+| Group | Area | Checks | With rules |
+|-------|------|--------|-----------|
+| PERF-DB | Queries, collections, N+1 | 15 | 14 |
+| PERF-EAV | Product/category/customer EAV | 6 | 6 |
+| PERF-IDX | Indexers and mview | 5 | 5 |
+| PERF-CACHE | Full page, block and app cache | 12 | 10 |
+| PERF-PLG | Interceptors and events on hot paths | 5 | 5 |
+| PERF-OBJ | Object creation and memory | 5 | 3 |
+| PERF-EXT | External calls | 5 | 4 |
+| PERF-GQL | GraphQL / REST | 6 | 6 |
+| PERF-FE | Frontend | 10 | 9 |
+| PERF-OPS | Operational | 5 | 3 |
+
+### Security checklist (SEC-XSS-001 … SEC-MISC-007)
+
+Ask for a security review ("security audit of app/code/Acme/Payment") and the agent passes
+`topic: "security"`. The evidence lists all 107 checks with their rule hits and the report is refused
+until each has a verdict. It shows `🔒 Security checks: 107/107 checked · …`. Every value from requests,
+headers, cookies, APIs, imports, third parties, queues and user- or admin-written database content is
+treated as untrusted. The full table is in `skills/magento-security/references/security-checklist.md`.
+
+| Group | Area | Checks | With rules |
+|-------|------|--------|-----------|
+| SEC-XSS | Output escaping | 10 | 8 |
+| SEC-SQLI | SQL injection | 8 | 8 |
+| SEC-CSRF | Request forgery | 5 | 5 |
+| SEC-AUTHZ | Authorization and access control | 9 | 6 |
+| SEC-INPUT | Input validation | 6 | 4 |
+| SEC-RCE | Code execution and injection | 7 | 7 |
+| SEC-XXE | XML | 3 | 2 |
+| SEC-SSRF | SSRF and redirects | 3 | 3 |
+| SEC-FILE | Files and uploads | 9 | 8 |
+| SEC-SECRET | Secrets and sensitive data | 6 | 6 |
+| SEC-CRYPTO | Cryptography and randomness | 6 | 6 |
+| SEC-SESS | Sessions and cookies | 4 | 2 |
+| SEC-CSP | Content Security Policy | 4 | 4 |
+| SEC-PAY | Payment, pricing and business logic | 7 | 5 |
+| SEC-RATE | Abuse protection | 3 | 1 |
+| SEC-INFO | Information disclosure | 5 | 5 |
+| SEC-DEP | Dependencies and supply chain | 5 | 4 |
+| SEC-MISC | Other | 7 | 6 |
+
+### Frontend checklist (FE-LAYOUT-001 … FE-EMAIL-004)
+
+Ask for a frontend or theme review ("review the Hyvä theme", "check layout and templates") and the agent passes
+`topic: "frontend"`. The evidence lists all 57 checks and the report is refused until each has a verdict.
+It shows `🎨 Frontend checks: 57/57 checked · …`. Luma rules never run on Hyvä files. The full table is in
+`skills/magento-frontend-review/references/frontend-checklist.md`.
+
+| Group | Area | Checks | With rules |
+|-------|------|--------|-----------|
+| FE-LAYOUT | Layout XML | 10 | 10 |
+| FE-TPL | PHTML templates | 11 | 10 |
+| FE-JS | JavaScript (Luma / RequireJS / Knockout / UI components) | 14 | 14 |
+| FE-CSS | LESS / CSS | 7 | 6 |
+| FE-HYVA | Hyvä themes | 5 | 5 |
+| FE-A11Y | Accessibility | 6 | 3 |
+| FE-EMAIL | Email templates | 4 | 4 |
 
 ---
 

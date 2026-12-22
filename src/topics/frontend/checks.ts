@@ -1,0 +1,75 @@
+/**
+ * Frontend topic: the mandatory checks FE-LAYOUT-001 … FE-EMAIL-004 (the 57 items
+ * of the frontend checklist: layout, templates, JS, LESS, Hyvä, accessibility,
+ * email templates; ids kept as written there).
+ *
+ * Required in a focused `frontend` review. Luma rules never run on Hyvä files and
+ * Hyvä rules never on Luma files. Checks with no rule are AI-guided.
+ */
+import { RULE_REGISTRY } from "../../analyzers/types.js";
+import type { TopicCheck } from "../types.js";
+
+export const FE_CHECKS: TopicCheck[] = [
+  { id: "FE-LAYOUT-001", text: "Extend layouts (same handle file name in module/theme); don't override whole core layout files (override/base) unless unavoidable", rules: ["LAYOUT.OVERRIDE_BASE"], verify: "No layout/override/base or override/theme files without a documented reason." },
+  { id: "FE-LAYOUT-002", text: "Use referenceBlock/referenceContainer; remove with remove=\"true\" (or display=\"false\" when other code depends on the block)", rules: ["LAYOUT.ACTION_METHOD", "LAYOUT.OVERRIDE_BASE"], verify: "Blocks are changed through references, not by redeclaring or copying them; removal uses remove/display." },
+  { id: "FE-LAYOUT-003", text: "Block/container names namespaced (vendor.module.something) and unique", rules: ["LAYOUT.NAME_NOT_NAMESPACED", "LAYOUT.DUPLICATE_NAME", "LAYOUT.BLOCK_NO_NAME"], verify: "Every custom block/container has a unique vendor.module.* name." },
+  { id: "FE-LAYOUT-004", text: "ViewModels passed via <argument name=\"view_model\" xsi:type=\"object\">", rules: ["TPL.HELPER_CALL", "MAGENTO.BLOCK.BUSINESS_LOGIC"], verify: "Template data comes from ViewModels (ArgumentInterface) passed as block arguments, not custom Block classes or helpers." },
+  { id: "FE-LAYOUT-005", text: "No cacheable=\"false\" on shared handles (see PERF-CACHE-001)", rules: ["LAYOUT.CACHEABLE_FALSE"], verify: "No cacheable=\"false\" in default.xml or catalog/CMS handles." },
+  { id: "FE-LAYOUT-006", text: "Correct handle chosen (default only for truly global elements; page-specific handles otherwise)", rules: ["LAYOUT.DEFAULT_HANDLE_PAGE_BLOCK", "LAYOUT.HEAD_SCRIPT"], verify: "default.xml holds only elements every page needs." },
+  { id: "FE-LAYOUT-007", text: "before/after positioning used instead of moving many blocks", rules: ["LAYOUT.MANY_MOVES"], verify: "Blocks are declared in place with before/after; <move> only where needed." },
+  { id: "FE-LAYOUT-008", text: "Assets added via <head><css/><script/> only when global; page-specific JS via x-magento-init", rules: ["LAYOUT.HEAD_SCRIPT", "LAYOUT.REMOTE_ASSET", "RJS.GLOBAL_DEPS"], verify: "Head assets are global; page JS is initialised with x-magento-init on its page." },
+  { id: "FE-LAYOUT-009", text: "Layout XML valid against XSD; ifconfig used for config-dependent blocks", rules: ["XML.XSD_INVALID", "XML.SCHEMA_LOCATION", "LAYOUT.TEMPLATE_NOT_FOUND"], verify: "Files validate; blocks shown only when a setting is on use ifconfig instead of PHP checks in the template." },
+  { id: "FE-LAYOUT-010", text: "UI component XML: efficient data providers, correct dataScope, aclResource on listings, escaping for HTML columns", rules: ["UI.ACL_MISSING", "UI.GRID_HTML_CELL", "UI.JS_COMPONENT_NOT_FOUND"], verify: "Listings have aclResource; data providers page and filter in SQL; HTML columns escape values." },
+  { id: "FE-TPL-001", text: "$escaper used for all output (see SEC-XSS-001); $block->escape* not used in new code", rules: ["TPL.XSS.UNESCAPED_OUTPUT", "TPL.XSS.WRONG_CONTEXT", "TPL.DEPRECATED_BLOCK_ESCAPE"], verify: "Every output goes through $escaper with the right method." },
+  { id: "FE-TPL-002", text: "Docblock at top declaring @var $block, @var $escaper, @var $viewModel types", rules: ["TPL.MISSING_VAR_DOCBLOCK"], verify: "Each template variable has an @var line." },
+  { id: "FE-TPL-003", text: "No ObjectManager, business logic, DB/collection loading or $this->helper() in new templates", rules: ["MAGENTO.PHP.OBJECT_MANAGER", "TPL.BUSINESS_LOGIC", "TPL.HELPER_CALL"], verify: "Templates only render ViewModel/block data." },
+  { id: "FE-TPL-004", text: "Translations with __(); escaped: $escaper->escapeHtml(__('Text'))", rules: ["TPL.LITERAL_NOT_TRANSLATED", "TPL.XSS.UNESCAPED_OUTPUT"], verify: "Visible text is wrapped in __() and escaped." },
+  { id: "FE-TPL-005", text: "No inline <script> without type=\"text/x-magento-init\" or SecureHtmlRenderer (CSP)", rules: ["TPL.CSP.INLINE_SCRIPT", "TPL.INLINE_REQUIRE"], verify: "Inline scripts are x-magento-init or rendered by $secureRenderer ($hyvaCsp on Hyvä)." },
+  { id: "FE-TPL-006", text: "No inline style=\"\" / on*=\"\" handlers where CSP strict mode is targeted", rules: ["TPL.CSP.INLINE_HANDLER", "TPL.CSP.INLINE_STYLE"], verify: "No on* attributes; inline styles avoided on strict-CSP pages." },
+  { id: "FE-TPL-007", text: "Short echo <?= ?> for output; alternative syntax (if: endif;) for control structures; no <?php echo", rules: ["TPL.PHP_ECHO", "TPL.CONTROL_BRACES"], verify: "Templates use <?= ?> and alternative syntax." },
+  { id: "FE-TPL-008", text: "Template path follows Vendor_Module::path/file.phtml; overridden core templates minimal and documented", rules: ["LAYOUT.TEMPLATE_NO_MODULE", "THEME.CORE_TEMPLATE_OVERRIDE", "THEME.IDENTICAL_OVERRIDE"], verify: "Template attributes carry the module prefix; overrides are few and explained." },
+  { id: "FE-TPL-009", text: "URLs built with $block->getUrl() / $escaper->escapeUrl(); asset URLs with $block->getViewFileUrl()", rules: ["TPL.HARDCODED_URL", "TPL.XSS.WRONG_CONTEXT"], verify: "No hard-coded store or static URLs." },
+  { id: "FE-TPL-010", text: "Form key included in POST forms", rules: ["TPL.FORM_KEY"], verify: "Each POST form prints the form key." },
+  { id: "FE-TPL-011", text: "Child output via getChildHtml('name') rather than hardcoded markup duplication", rules: [], verify: "Repeated markup that exists as a child block or another template is rendered with getChildHtml()/getChildBlock() instead of copied." },
+  { id: "FE-JS-001", text: "AMD modules with define([...], function (...) { 'use strict'; ... }); no globals, no window.x leakage", rules: ["JS.NO_AMD", "JS.USE_STRICT", "JS.GLOBAL_VARIABLE"], verify: "Each Luma module file is an AMD module in strict mode." },
+  { id: "FE-JS-002", text: "Extend core JS with mixins (config.mixins) or widget extension, not map replacing the whole file unless required", rules: ["RJS.MAP_OVERRIDE", "RJS.MAP_CONFLICT"], verify: "Core files are extended with mixins." },
+  { id: "FE-JS-003", text: "Initialization via x-magento-init / data-mage-init, not inline require([...]) in templates", rules: ["TPL.INLINE_REQUIRE"], verify: "No imperative require() blocks in templates." },
+  { id: "FE-JS-004", text: "jQuery widgets via $.widget('vendor.name', ...); UI components extend uiComponent/uiElement; Knockout templates in web/template/*.html", rules: ["JS.REQUIREJS.SYNC_REQUIRE"], verify: "Widgets use $.widget with a vendor namespace; UI components extend uiComponent/uiElement; KO templates are .html files, not strings in JS." },
+  { id: "FE-JS-005", text: "Translations with $t('...') from mage/translate", rules: ["JS.UNTRANSLATED"], verify: "User-facing JS text goes through $t()." },
+  { id: "FE-JS-006", text: "URLs via mage/url url.build(); no hardcoded base URLs or store codes", rules: ["JS.HARDCODED_URL", "TPL.HARDCODED_URL"], verify: "URLs are built or passed from the server." },
+  { id: "FE-JS-007", text: "AJAX POST includes form_key; handles errors with user-friendly messages; no async: false", rules: ["JS.AJAX_NO_FORM_KEY", "JS.AJAX_NO_ERROR_HANDLER", "JS.SYNC_AJAX", "JS.EMPTY_CATCH"], verify: "Each request sends form_key (POST), handles failure and is asynchronous." },
+  { id: "FE-JS-008", text: "Customer data via Magento_Customer/js/customer-data; no forced reload on every page; sections listed precisely in sections.xml", rules: ["JS.CUSTOMER_DATA_RELOAD", "SECTIONS.INVALIDATE_ALL"], verify: "Private data comes from customer-data; sections.xml names only the sections each action changes." },
+  { id: "FE-JS-009", text: "No console.log/debugger; ESLint (Magento config) clean", rules: ["JS.DEBUG"], verify: "No debug statements; eslint (run by the review when the project has it) is clean." },
+  { id: "FE-JS-010", text: "No DOM XSS sinks with untrusted data (SEC-XSS-005)", rules: ["JS.DOM_XSS", "JS.JQUERY_HTML", "TPL.DOM_XSS"], verify: "Untrusted data reaches the DOM through text APIs only." },
+  { id: "FE-JS-011", text: "Event listeners namespaced and removed when components are destroyed; no memory leaks on long-lived pages (checkout)", rules: ["JS.LISTENER_LEAK", "JS.EVENT_NOT_NAMESPACED"], verify: "Widgets remove their handlers and subscriptions in _destroy()/destroy()." },
+  { id: "FE-JS-012", text: "Checkout customizations through layout processors / checkout_index_index.xml / mixins; no full overrides of checkout components; works for guest and logged-in", rules: ["RJS.MAP_OVERRIDE"], verify: "Checkout changes use LayoutProcessor plugins, checkout_index_index.xml jsLayout or mixins; both guest and customer flows are handled." },
+  { id: "FE-JS-013", text: "Modern syntax only if build/browser targets support it (Luma ships untranspiled)", rules: ["JS.MODERN_SYNTAX"], verify: "No syntax the store's supported browsers lack." },
+  { id: "FE-JS-014", text: "No $(document).ready race issues; rely on RequireJS dependency loading (domReady!)", rules: ["JS.DOCUMENT_READY"], verify: "Modules depend on domReady! instead of ready handlers." },
+  { id: "FE-CSS-001", text: "Module styles in view/{area}/web/css/source/_module.less; theme extensions in _extend.less; no editing parent theme files", rules: ["CSS.THEME_MODULE_OVERRIDE"], verify: "Themes extend with _extend.less instead of copying _module.less." },
+  { id: "FE-CSS-002", text: "Magento UI library variables and mixins (@color-*, .lib-*), not hardcoded values everywhere", rules: ["CSS.HARDCODED_COLOR"], verify: "Colours, spacing and fonts use variables." },
+  { id: "FE-CSS-003", text: "Responsive via .media-width() mixins; mobile-first", rules: ["CSS.RAW_MEDIA_QUERY"], verify: "Breakpoints use .media-width()." },
+  { id: "FE-CSS-004", text: "No !important except to beat third-party inline styles (justified)", rules: ["CSS.IMPORTANT"], verify: "Each !important has a reason." },
+  { id: "FE-CSS-005", text: "Selectors shallow and namespaced to the module (no global div, .button restyling)", rules: ["CSS.GLOBAL_ELEMENT_SELECTOR", "CSS.UNIVERSAL_SELECTOR", "CSS.ID_SELECTOR", "CSS.DEEP_NESTING"], verify: "Selectors are scoped and shallow." },
+  { id: "FE-CSS-006", text: "No unused CSS; no duplicate declarations", rules: ["CSS.DUPLICATE_SELECTOR", "CSS.EMPTY_RULE", "CSS.DUPLICATE_VARIABLE"], verify: "No duplicates; selectors that match nothing in the module's templates are removed." },
+  { id: "FE-CSS-007", text: "RTL support considered (Arabic/Hebrew stores): logical properties or direction-aware mixins", rules: [], verify: "If the store has RTL locales, left/right-specific styles have RTL counterparts or use logical properties." },
+  { id: "FE-HYVA-001", text: "No RequireJS, jQuery, Knockout in Hyvä templates; compatibility modules for Luma-only extensions", rules: ["JS.HYVA.REQUIREJS", "TPL.HYVA.REQUIREJS", "CSS.HYVA_LESS"], verify: "Hyvä code uses Alpine/Tailwind; Luma-only modules have a compatibility module or run on a fallback route." },
+  { id: "FE-HYVA-002", text: "Alpine.js components small; data from ViewModels; CSP-compatible Alpine when CSP strict mode is on", rules: ["TPL.ALPINE.INLINE_DATA", "TPL.ALPINE.CSP_EXPRESSION", "TPL.ALPINE.GLOBAL_LISTENER"], verify: "Components are registered functions fed by ViewModels; no inline expressions in CSP mode." },
+  { id: "FE-HYVA-003", text: "Tailwind classes; module templates included in Tailwind compilation; no custom CSS duplicating utilities", rules: ["CSS.HYVA_LESS"], verify: "Modules with Hyvä templates are registered for Tailwind (hyva_config_generate_before observer or compat module); custom CSS does not repeat utilities." },
+  { id: "FE-HYVA-004", text: "$escaper still mandatory; $hyvaCsp->registerInlineScript() after inline scripts in CSP mode", rules: ["TPL.XSS.UNESCAPED_OUTPUT", "TPL.CSP.INLINE_SCRIPT"], verify: "Hyvä templates escape output and register each inline script." },
+  { id: "FE-HYVA-005", text: "Private data via Hyvä private-content-loaded event / sections, not server-side on cacheable pages", rules: ["MAGENTO.CACHE.SESSION_IN_BLOCK"], verify: "Customer data is read in @private-content-loaded.window handlers." },
+  { id: "FE-A11Y-001", text: "Images have meaningful alt (empty alt=\"\" for decorative)", rules: ["TPL.IMG.ALT"], verify: "Each img has a fitting alt." },
+  { id: "FE-A11Y-002", text: "Form inputs have associated <label>; errors announced (aria-live / role=\"alert\")", rules: ["TPL.A11Y.INPUT_LABEL"], verify: "Fields have labels; error containers use role=\"alert\" or aria-live." },
+  { id: "FE-A11Y-003", text: "Interactive elements are buttons/links (not clickable divs); keyboard operable; visible focus", rules: ["TPL.A11Y.CLICKABLE_DIV"], verify: "Controls are buttons/links; focus styles are not removed (no outline: none without a replacement)." },
+  { id: "FE-A11Y-004", text: "ARIA attributes correct (aria-expanded, aria-controls on toggles/modals); modals trap focus and close on Esc", rules: [], verify: "Toggles update aria-expanded; modals trap focus, restore it and close on Escape." },
+  { id: "FE-A11Y-005", text: "Colour contrast meets WCAG 2.1 AA", rules: [], verify: "Text/background colour pairs reach 4.5:1 (3:1 for large text)." },
+  { id: "FE-A11Y-006", text: "Headings hierarchical; landmarks present", rules: [], verify: "One h1 per page, no skipped levels; header/nav/main/footer landmarks exist." },
+  { id: "FE-EMAIL-001", text: "Registered in email_templates.xml; subject in <!--@subject {{trans \"...\"}} @-->", rules: ["EMAIL.NO_SUBJECT"], verify: "Each file template has an email_templates.xml entry and a @subject comment." },
+  { id: "FE-EMAIL-002", text: "Variables declared in @vars; {{trans}} for text; no raw user input", rules: ["EMAIL.NO_VARS", "EMAIL.RAW_VAR"], verify: "@vars lists every variable; text uses {{trans}}; no |raw on user data." },
+  { id: "FE-EMAIL-003", text: "Inline CSS via {{inlinecss}} / {{css}}; tested in major mail clients", rules: ["EMAIL.NO_HEADER_FOOTER"], verify: "Templates include the configured header/footer that apply the email CSS." },
+  { id: "FE-EMAIL-004", text: "Sent via TransportBuilder with proper store emulation and sender identity config", rules: ["MAGENTO.SEC.NATIVE_MAIL", "MAGENTO.EMAIL.NO_STORE_OPTION", "MAGENTO.EMAIL.HARDCODED_SENDER"], verify: "Emails use TransportBuilder with the store in template options and a configured sender identity." }
+];
+
+/** Rule ids referenced here that are not registered (used by tests). */
+export function unknownFeRuleRefs(): string[] {
+  return [...new Set(FE_CHECKS.flatMap(c => c.rules))].filter(r => !RULE_REGISTRY.has(r));
+}

@@ -3,6 +3,7 @@
  * CSP (inline scripts and handlers), form keys, images, Knockout and Hyvä/Alpine.
  */
 import { analyzePhp } from "./php-heuristics.js";
+import { EMAIL_TOPIC_HOOKS, EMAIL_TOPIC_PATTERN_RULES, TEMPLATE_TOPIC_HOOKS, TEMPLATE_TOPIC_PATTERN_RULES } from "../topics/analyzers.js";
 import { lineIndex, lineOf, mask } from "./source.js";
 import { runPatternRules, texts, type PatternRule } from "./rule-engine.js";
 import { defineRules, makeFinding, ruleMap, type FileContext, type ReviewFinding } from "./types.js";
@@ -322,5 +323,15 @@ export function analyzeTemplate(source: string, ctx: FileContext): ReviewFinding
   const t = texts(source, mask(source, ctx.kind === "phtml" ? "phtml" : "js"));
   out.push(...runPatternRules(patternRules, t, ctx));
   out.push(...templateChecks(source, ctx));
+  out.push(...runPatternRules(TEMPLATE_TOPIC_PATTERN_RULES, t, ctx));
+  for (const hook of TEMPLATE_TOPIC_HOOKS) out.push(...hook(t, ctx));
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/** Analyze a transactional email template (view/<area>/email/*.html) with the topic email rules. */
+export function analyzeEmailTemplate(source: string, ctx: FileContext): ReviewFinding[] {
+  const t = texts(source, mask(source, "js"));
+  const out = runPatternRules(EMAIL_TOPIC_PATTERN_RULES, t, ctx);
+  for (const hook of EMAIL_TOPIC_HOOKS) out.push(...hook(t, ctx));
   return out.sort((a, b) => a.line - b.line);
 }

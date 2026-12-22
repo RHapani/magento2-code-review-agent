@@ -33,6 +33,7 @@ export function fileKind(rel: string): FileKind | null {
     case ".js":
       return lower.endsWith(".min.js") ? null : "js";
     case ".html":
+      if (/(^|\/)view\/\w+\/email\/[^/]+\.html$/.test(p)) return "email";
       return /\/(web\/template|templates?)\//.test(p) ? "html" : null;
     case ".less":
       return "less";

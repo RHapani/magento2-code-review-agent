@@ -7,6 +7,7 @@
 import { functionBlocks, inRanges, lineOf, loopRanges, mask, matchBracket } from "./source.js";
 import { runPatternRules, texts, type PatternRule, type Texts } from "./rule-engine.js";
 import { defineRules, makeFinding, ruleMap, type FileContext, type ReviewFinding } from "./types.js";
+import { JS_TOPIC_HOOKS, JS_TOPIC_PATTERN_RULES } from "../topics/analyzers.js";
 
 const JS: Array<"js" | "requirejs-config"> = ["js", "requirejs-config"];
 const notHyva = (ctx: FileContext) => ctx.frontend !== "hyva";
@@ -376,7 +377,7 @@ function structural(t: Texts, ctx: FileContext): ReviewFinding[] {
 export function analyzeJs(source: string, ctx: FileContext): ReviewFinding[] {
   if (/\.min\.js$/.test(ctx.path)) return [];
   const t = texts(source, mask(source, "js"));
-  return [...runPatternRules(patternRules, t, ctx), ...structural(t, ctx)].sort((a, b) => a.line - b.line);
+  return [...runPatternRules(patternRules, t, ctx), ...structural(t, ctx), ...runPatternRules(JS_TOPIC_PATTERN_RULES, t, ctx), ...JS_TOPIC_HOOKS.flatMap(h => h(t, ctx))].sort((a, b) => a.line - b.line);
 }
 
 /** Entries parsed from a requirejs-config.js, used for cross-module conflict checks. */

@@ -12,10 +12,13 @@ import type { ReviewTopic } from "./types.js";
 import { databaseTopic } from "./database/index.js";
 import { catalogEavTopic } from "./catalog-eav/index.js";
 import { apiTopic } from "./api/index.js";
+import { performanceTopic } from "./performance/index.js";
+import { securityTopic } from "./security/index.js";
+import { frontendTopic } from "./frontend/index.js";
 
 export type { ReviewTopic, TopicCheck } from "./types.js";
 
-export const TOPICS: ReviewTopic[] = [databaseTopic, catalogEavTopic, apiTopic];
+export const TOPICS: ReviewTopic[] = [databaseTopic, catalogEavTopic, apiTopic, performanceTopic, securityTopic, frontendTopic];
 
 export const TOPIC_IDS = TOPICS.map(t => t.id) as [string, ...string[]];
 

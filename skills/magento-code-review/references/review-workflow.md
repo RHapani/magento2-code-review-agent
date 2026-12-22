@@ -34,6 +34,9 @@ Load the focused skill whose area dominates the findings or the user's question.
 | Database only: queries, N+1, indexes, DB01–DB21 (call with `topic: "database"`) | magento-database-performance | C04, C27 |
 | Product collections, EAV attributes, PLP per-product queries, EAV01–EAV16 (call with `topic: "catalog-eav"`) | magento-performance | C28 |
 | REST/GraphQL performance and safety, integrations, API01–API21 (call with `topic: "api"`) | magento-api-review | C10, C15 |
+| Full performance checklist, PERF-DB-001 … PERF-OPS-005 (call with `topic: "performance"`) | magento-performance | C04, C22, C28 |
+| Full security checklist, SEC-XSS-001 … SEC-MISC-007 (call with `topic: "security"`) | magento-security | C11 |
+| Full frontend checklist: layout, templates, JS, LESS, Hyvä, accessibility, emails, FE-LAYOUT-001 … FE-EMAIL-004 (call with `topic: "frontend"`) | magento-frontend-review | C18–C26 |
 | `db_schema.xml`, patches, queries | magento-database | C04, C27 |
 | REST, GraphQL, integrations | magento-api-review | C06, C10, C15 |
 | Any Magento XML | magento-xml-review | C12–C17 |

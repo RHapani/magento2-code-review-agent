@@ -42,7 +42,7 @@ export function toReportFinding(file: string, f: ReviewFinding): ReportFinding {
   };
 }
 
-const FILE_TYPES = ["php", "phtml", "xml", "js", "requirejs-config", "html", "less", "css", "graphqls", "composer", "json", "dockerfile", "compose", "workflow", "shell", "nginx", "htaccess", "gitignore", "other"] as const;
+const FILE_TYPES = ["php", "phtml", "xml", "js", "requirejs-config", "html", "email", "less", "css", "graphqls", "composer", "json", "dockerfile", "compose", "workflow", "shell", "nginx", "htaccess", "gitignore", "other"] as const;
 
 /**
  * Remembers which topics' mandatory checks the current review listed (DB01–DB21 for

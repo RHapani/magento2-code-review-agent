@@ -23,7 +23,7 @@ const assessmentEntry = z.object({
 });
 
 const verdict = z.object({
-  id: z.string().regex(/^[A-Z]{2,5}\d{2}$/).describe("Mandatory check id from the evidence, e.g. DB01"),
+  id: z.string().regex(/^[A-Z]{2,5}\d{2}$|^[A-Z]{2,6}(-[A-Z][A-Z0-9]{1,5})?-\d{3}$/).describe("Mandatory check id from the evidence, e.g. DB01 or PERF-DB-001"),
   status: z.enum(["pass", "issue", "not-applicable"]).describe("issue = at least one finding above covers it; not-applicable = the scope has no code of that kind"),
   note: z.string().optional()
 });
