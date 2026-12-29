@@ -83,6 +83,8 @@ Load this when you want to see what a complete `format_review_report` result loo
 
 ⏱️ **Review time:** 1m 25s
 
+📄 **PDF report:** `/var/www/magento/var/code-review/Vendor_Checkout-Review-Report-2026-12-22-194820.pdf`
+
 ---
 
 🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**  

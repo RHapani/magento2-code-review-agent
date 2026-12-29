@@ -34,7 +34,7 @@ export type Lookup = ClassInfo | "missing" | "unknown" | "generated";
 
 const GENERATED = /(Factory|\\Proxy|\\Interceptor|ExtensionInterface|Extension|ExtensionInterfaceFactory|SearchResults)$/;
 
-function resolveName(name: string, ns: string, uses: Map<string, string>): string {
+export function resolveName(name: string, ns: string, uses: Map<string, string>): string {
   if (name.startsWith("\\")) return name.slice(1);
   const [first, ...rest] = name.split("\\");
   const u = uses.get(first.toLowerCase());

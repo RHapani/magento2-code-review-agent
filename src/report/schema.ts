@@ -57,5 +57,6 @@ export const reviewReportShape = {
     .array(verdict)
     .optional()
     .describe("REQUIRED after any review whose evidence lists mandatory checks (DB01–DB21 in every PHP/PHTML/XML review, or the focus topic's checks): one verdict for EVERY listed id. The report is refused while any id is missing."),
-  databaseChecks: z.array(verdict).optional().describe("Older name for mandatoryChecks; prefer mandatoryChecks.")
+  databaseChecks: z.array(verdict).optional().describe("Older name for mandatoryChecks; prefer mandatoryChecks."),
+  pdf: z.boolean().default(true).describe("Also save the full report as a PDF and print its path before the footer. Set false only when the user does not want a PDF.")
 };

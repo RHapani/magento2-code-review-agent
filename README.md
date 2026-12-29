@@ -88,7 +88,7 @@ checkout flows and MSI salability are covered by AI-guided checklist items, not 
         │
         ▼
   3. Report     format_review_report → 4-section Markdown, sorted by severity,
-                duplicates merged, review time, closing footer
+                duplicates merged, review time, closing footer, plus a PDF copy
 ```
 
 The skills and the Cursor rule tell the agent to follow exactly these three steps, with one evidence
@@ -318,7 +318,7 @@ Each runner reports one status: `ok`, `not-installed`, `failed`, `timeout` or `s
 
 ## Tools
 
-Twelve tools. Every tool except `format_review_report` also accepts an optional `projectRoot`.
+Twenty-two tools: 13 for reviews and context, 9 for configuration lookups. Every tool except `format_review_report` also accepts an optional `projectRoot`.
 
 ### Review tools (start here)
 
@@ -390,6 +390,7 @@ Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are r
 | `roadmap[]` | `priority` (`P0`–`P3`), `item`, `benefit`, optional `status`. |
 | `nextSteps[]` | Actions in implementation order; the first 5 are shown. |
 | `mandatoryChecks[]` | `id` and `status` (`pass`, `issue`, `not-applicable`) for every mandatory check the evidence listed: DB01–DB21 after any PHP, phtml or XML review, or the focus topic's checks. The report is refused while any id is missing. `databaseChecks` is accepted as an older name. |
+| `pdf` | Also save the report as a PDF (default `true`). |
 
 </details>
 
@@ -401,6 +402,27 @@ Dockerfile, compose, CI workflows, shell, nginx, `.htaccess`. Secret files are r
 | `get_review_checklist` | The checklist, filtered by `category` (C01–C30, a number or part of the title such as "security" or "Hyvä"), `fileTypes` and `mode` (`automated`, `tool`, `ai`). |
 | `list_review_topics` | The topics for focused reviews, the words users use for them, their checklist categories, rule counts and mandatory checks. |
 | `list_review_rules` | Every built-in rule with id, severity, file types and the checklist items it covers; filter by `fileType`. |
+
+### Configuration lookup tools
+
+These answer everyday questions without a review, for example "which plugins run on `ProductRepository::save` in
+adminhtml, and in what order?". They merge the XML of every enabled module, core and Composer packages included, in
+Magento's load order, and give the file and line behind each answer. They run no PHP and need no database.
+
+| Tool | What it answers |
+|---|---|
+| `resolve_di_preference` | Which class is injected for an interface or class, every competing preference, and areas where it differs. |
+| `find_class_plugins` | Plugins on a class, inherited and disabled ones included. With `method`: the exact before/around/after order. |
+| `resolve_virtual_type` | The real class behind a virtual type and its merged constructor arguments. |
+| `trace_class_dependencies` | What is injected into a constructor, nested up to 5 levels, with circular dependencies. |
+| `find_event_observers` | Observers of an event per area, in order, disabled ones included. |
+| `find_route_conflicts` | frontNames claimed by two routes, and controllers overridden by another module. |
+| `get_effective_config` | File-based value of a store configuration path and what it overrides. Admin (database) and `env.php` values are not read; sensitive values are hidden. |
+| `find_layout_blocks` | Where layout XML declares, changes, moves or removes a block, across modules and themes. |
+| `find_template_override` | Which `.phtml` file each theme really uses, and layout XML that swaps it. |
+
+Most take an `area` (`global`, `frontend`, `adminhtml`, `webapi_rest`, `webapi_soap`, `graphql`, `crontab`; default
+`frontend`). Without `vendor/` or `app/etc/config.php` they still answer, and `notes` says what is missing or estimated.
 
 ### Context tools
 
@@ -582,6 +604,8 @@ rates all six assessment areas, and calls `format_review_report`. The user sees:
 >
 > ⏱️ **Review time:** 1m 25s
 >
+> 📄 **PDF report:** `/var/www/magento/var/code-review/Acme_Demo-Review-Report-2026-12-22-194820.pdf`
+>
 > ---
 >
 > 🛡️ **Thanks for using [Rohan Hapani](https://rohanhapani.com/)'s Magento 2 Code Review Agent MCP!**  
@@ -602,10 +626,24 @@ modules, sprints and reviewers.
 | **4. Next Steps** | Up to five actions in the order to do them. |
 | **Database query checks** | After any PHP, PHTML or XML review: how many of the 21 mandatory database checks (DB01–DB21) were checked, which have issues and which do not apply. The report is refused until every check has a verdict. |
 | **Review time** | From the first tool call of the review to the report. The clock restarts after each report or after 15 minutes without a tool call. |
+| **PDF report** | Where the PDF copy of this report was saved. |
 | **Footer** | A fixed closing line. Agents are told to return the report unchanged and add nothing after it. |
 
 Severity: 🔴 Critical · 🟠 High · 🟡 Medium · 🔵 Low · 🟢 Good. A finding about a feature can also
 carry a status: Implemented, Partial or Missing.
+
+### PDF copy
+
+Every report is also saved as a PDF with the same content, ready to share. Nothing extra has to be
+installed.
+
+- **Where:** `var/code-review/` in the Magento project, which Magento's own `.gitignore` excludes.
+  Without a Magento root, or when `var/` is not writable, it goes to `~/magento-code-reviews/`.
+- **Name:** report title, date and time, e.g. `Vendor_Checkout-Review-Report-2026-12-22-194820.pdf`.
+  Older PDFs are kept; delete them when you no longer need them.
+- **Skip it:** ask for the review "without a PDF" (the agent passes `pdf: false`).
+- **Characters:** Western European text only. Emoji labels become coloured labels, and letters of
+  other scripts (for example Hindi or Arabic) print as `?`. The Markdown report keeps them.
 
 ---
 
@@ -889,7 +927,7 @@ It shows `🎨 Frontend checks: 57/57 checked · …`. Luma rules never run on H
 
 ## Safety and privacy
 
-- **Read-only.** The server never writes, moves or deletes project files. The skills and rule also
+- **Read-only for your code.** The server never changes, moves or deletes project files. The only file it writes is the PDF copy of the report, in `var/code-review/`. The skills and rule also
   tell the agent not to edit during a review unless you ask for fixes.
 - **Secrets are never read.** `app/etc/env.php`, `auth.json`, `.env` / `.env.*` and key files
   (`*.pem`, `*.key`, `*.p12`, `*.pfx`) are skipped by every scan and refused by `review_file`. If one is
@@ -1012,6 +1050,7 @@ server/magento-review-mcp.mjs     Bundled MCP server (generated by npm run bundl
 src/core/                         Config, project root, file walk, frontend detection, PSR-4, Git, runners
 src/analyzers/                    PHP, phtml, JS, LESS/CSS, GraphQL, XML, project-file and cross-file rules
 src/checklist/                    The 30-category checklist and its rule mapping
+src/intelligence/                 Merged DI, events, routes, config, layout and template lookups
 src/report/                       Evidence output and the four-section report
 src/tools/register.ts             MCP tools, resources and prompt
 tests/, docs/                     Tests and design notes (docs/architecture.md, docs/roadmap.md)

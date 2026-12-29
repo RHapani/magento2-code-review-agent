@@ -101,3 +101,12 @@
 - 21 new rules in `src/topics/performance/`; `magento-performance` skill gets `references/performance-checklist.md`
 - fifth topic `security`: 107 mandatory checks SEC-XSS-001 … SEC-MISC-007 (ids as in the checklist), required in focused security reviews; 53 new rules in `src/topics/security/` (PHP, XML and email templates, new file kind `email`); `magento-security` skill gets `references/security-checklist.md`
 - sixth topic `frontend`: 57 mandatory checks FE-LAYOUT-001 … FE-EMAIL-004, required in focused frontend reviews; 36 new rules in `src/topics/frontend/` (templates, Luma JS/LESS, layout, email templates); `magento-frontend-review` skill gets `references/frontend-checklist.md`
+
+## v0.9.0 – PDF report (delivered)
+- `format_review_report` also saves the full report as a PDF in the project's `var/code-review/` folder (or `~/magento-code-reviews/`) and prints its path before the footer; `pdf: false` skips it
+- the PDF has the same four sections, check summary, review time and footer as the Markdown report, and works from the bundled server without extra installs
+
+## Unreleased – Configuration lookups
+- nine read-only tools that resolve preferences, plugins and their call order, virtual types, constructor dependencies, observers, routes, config defaults, layout blocks and template overrides across all enabled modules
+- existing conflict checks (preferences, plugin names and sortOrder, routes, observers, REST routes, RequireJS maps) also compare `app/code` with Composer modules, list every module involved and say which one wins
+- `docs/DEVELOPER_PRODUCTIVITY_MCP_AUDIT.md`: what exists, what is missing and the recommended phases

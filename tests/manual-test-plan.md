@@ -2,7 +2,7 @@
 
 1. Run `npm install`, `npm run typecheck`, `npm test` and `npm run build`.
 2. Start from a Magento project root using `MAGENTO_PROJECT_ROOT`.
-3. Connect with Cursor and verify the 11 tools, the `magento-review://checklist` resources and the `magento_code_review` prompt are listed.
+3. Connect with Cursor and verify the 22 tools, the `magento-review://checklist` resources and the `magento_code_review` prompt are listed.
 4. Run `get_project_context` and `detect_frontend_stack`; check edition, MSI and Hyvä/Luma per theme.
 5. Run `review_path` on one custom module and check findings for PHP, XML, phtml and JS.
 6. Change a file and run `review_git_diff`; only changed lines are reported and pre-existing findings are counted.

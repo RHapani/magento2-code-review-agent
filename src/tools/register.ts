@@ -12,8 +12,10 @@ import { DEFAULT_SCOPED_RUNNERS, NEVER_READ, runReview, type ReviewResult } from
 import { jsonEvidence, renderEvidence, requiredTopics } from "../report/evidence.js";
 import { TOPICS, TOPIC_IDS, findTopic, renderTopics, topicRules, type ReviewTopic } from "../checklist/topics.js";
 import { CHECKLIST, coverageStats, findCategory, renderChecklist, renderRules } from "../checklist/catalog.js";
-import { renderReviewReport, type ReportFinding } from "../report/format.js";
+import { renderReviewReport, type RenderOptions, type ReportFinding } from "../report/format.js";
+import { savePdfReport } from "../report/save-pdf.js";
 import { buildReviewPrompt } from "../report/guidelines.js";
+import { registerIntelligenceTools } from "../intelligence/tools.js";
 import { reviewReportShape } from "../report/schema.js";
 import { VERSION } from "../version.js";
 
@@ -396,10 +398,10 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
     {
       title: "Format Review Report",
       description:
-        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, each with a short title, plus mandatoryChecks with a verdict for every mandatory check the evidence listed (DB01–DB21 after any PHP/PHTML/XML review, or the focus topic's checks; the report is refused otherwise), then return the output unchanged as the final answer, including the review time line and its closing footer, with nothing added after it.",
+        "Render the final review as Markdown in the standard four-section layout: 1. Review Findings, 2. Overall Assessment, 3. Roadmap Recommendations, 4. Next Steps. Sorts by severity, merges duplicates and caps Next Steps at 5. Pass verified findings only, each with a short title, plus mandatoryChecks with a verdict for every mandatory check the evidence listed (DB01–DB21 after any PHP/PHTML/XML review, or the focus topic's checks; the report is refused otherwise), then return the output unchanged as the final answer, including the review time line, the PDF report line and its closing footer, with nothing added after it. The same report is also saved as a PDF (in the project's var/code-review folder); do not create another one.",
       inputSchema: reviewReportShape
     },
-    async report => {
+    async ({ pdf, ...report }) => {
       const verdicts = [...(report.mandatoryChecks ?? []), ...(report.databaseChecks ?? [])];
       const missing = gate.missing(verdicts);
       if (missing.length) {
@@ -414,11 +416,17 @@ export function registerTools(rawServer: McpServer, config: AppConfig, ready?: (
       // Topics to summarise: those this review listed, else any whose ids the verdicts name.
       const topics = gate.topics.length ? gate.topics : TOPICS.filter(t => t.checks.some(c => verdicts.some(v => v.id === c.id)));
       gate.required = false;
-      return markdown(
-        renderReviewReport(report, { durationMs: clock.finish(), checkGroups: topics.map(t => ({ icon: t.icon, label: t.label, ids: t.checks.map(c => c.id) })) })
-      );
+      const options: RenderOptions = { durationMs: clock.finish(), checkGroups: topics.map(t => ({ icon: t.icon, label: t.label, ids: t.checks.map(c => c.id) })) };
+      if (pdf) {
+        await ready?.();
+        options.pdf = await savePdfReport(report, options, config.projectRoot);
+      }
+      return markdown(renderReviewReport(report, options));
     }
   );
+
+  // Lookup tools are not part of a review, so they do not start the review clock.
+  registerIntelligenceTools(withProjectRoot(rawServer, config, ready), config);
 
   // ---------- Resources ----------
   server.registerResource(

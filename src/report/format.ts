@@ -103,13 +103,13 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
 
 const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, good: 4 };
 
-const STATUS_LABEL: Record<ImplementationStatus, string> = {
+export const STATUS_LABEL: Record<ImplementationStatus, string> = {
   implemented: "Implemented",
   partial: "Partial",
   missing: "Missing"
 };
 
-const RATING_LABEL: Record<Rating, string> = {
+export const RATING_LABEL: Record<Rating, string> = {
   good: "🟢 Good",
   fair: "🟡 Fair",
   weak: "🟠 Weak",
@@ -117,7 +117,7 @@ const RATING_LABEL: Record<Rating, string> = {
   "not-assessed": "⚪ Not assessed"
 };
 
-const PRIORITY_LABEL: Record<Priority, string> = {
+export const PRIORITY_LABEL: Record<Priority, string> = {
   P0: "🔴 P0",
   P1: "🟠 P1",
   P2: "🟡 P2",
@@ -186,7 +186,7 @@ export function sortFindings(findings: ReportFinding[]): ReportFinding[] {
   );
 }
 
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   const t = text.replace(/\r?\n+/g, " ").trim();
   return t.length === 0 ? "—" : t;
 }
@@ -197,6 +197,32 @@ export function findingTitle(f: Pick<ReportFinding, "title" | "issue">): string 
   if (given) return given;
   const first = oneLine(f.issue).split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, "");
   return first.length <= 90 ? first : `${first.slice(0, 87).replace(/\s+\S*$/, "")}…`;
+}
+
+/** Number of findings per severity, most severe first, without zero counts. */
+export function severityCounts(findings: ReportFinding[]): Array<[Severity, number]> {
+  return (Object.keys(SEVERITY_LABEL) as Severity[])
+    .map((s): [Severity, number] => [s, findings.filter(f => f.severity === s).length])
+    .filter(([, n]) => n > 0);
+}
+
+/** Roadmap items by priority, duplicates dropped. */
+export function sortRoadmap(roadmap: RoadmapItem[] | undefined): RoadmapItem[] {
+  const order: Record<Priority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const seen = new Set<string>();
+  return [...(roadmap ?? [])]
+    .sort((a, b) => order[a.priority] - order[b.priority])
+    .filter(r => {
+      const k = r.item.toLowerCase().trim();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+}
+
+/** The first five distinct next steps, each on one line. */
+export function topNextSteps(steps: string[] | undefined): string[] {
+  return [...new Set((steps ?? []).map(s => s.trim()).filter(Boolean))].slice(0, MAX_NEXT_STEPS).map(s => s.replace(/\r?\n+/g, " "));
 }
 
 function renderFindings(findings: ReportFinding[]): string[] {
@@ -218,10 +244,7 @@ function renderFindings(findings: ReportFinding[]): string[] {
       ""
     );
   });
-  const counts = (Object.keys(SEVERITY_LABEL) as Severity[])
-    .map(s => [s, findings.filter(f => f.severity === s).length] as const)
-    .filter(([, n]) => n > 0)
-    .map(([s, n]) => `${SEVERITY_LABEL[s]}: ${n}`);
+  const counts = severityCounts(findings).map(([s, n]) => `${SEVERITY_LABEL[s]}: ${n}`);
   out.push(`**Totals:** ${counts.join(" · ")}`, "");
   return out;
 }
@@ -239,20 +262,11 @@ function renderAssessment(assessment: Assessment | undefined): string[] {
 
 function renderRoadmap(roadmap: RoadmapItem[] | undefined): string[] {
   const out = ["## 3. Roadmap Recommendations", ""];
-  if (!roadmap || roadmap.length === 0) {
+  const items = sortRoadmap(roadmap);
+  if (items.length === 0) {
     out.push("_No roadmap recommendations._", "");
     return out;
   }
-  const order: Record<Priority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
-  const seen = new Set<string>();
-  const items = [...roadmap]
-    .sort((a, b) => order[a.priority] - order[b.priority])
-    .filter(r => {
-      const k = r.item.toLowerCase().trim();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
   out.push("| Priority | Feature / Improvement | Expected Benefit |", "|----------|-----------------------|------------------|");
   for (const r of items) {
     const item = r.status ? `${cell(r.item)} _(${STATUS_LABEL[r.status]})_` : cell(r.item);
@@ -264,12 +278,12 @@ function renderRoadmap(roadmap: RoadmapItem[] | undefined): string[] {
 
 function renderNextSteps(steps: string[] | undefined): string[] {
   const out = ["## 4. Next Steps", ""];
-  const unique = [...new Set((steps ?? []).map(s => s.trim()).filter(Boolean))].slice(0, MAX_NEXT_STEPS);
+  const unique = topNextSteps(steps);
   if (unique.length === 0) {
     out.push("_No next steps._", "");
     return out;
   }
-  unique.forEach((s, i) => out.push(`${i + 1}. ${s.replace(/\r?\n+/g, " ")}`));
+  unique.forEach((s, i) => out.push(`${i + 1}. ${s}`));
   out.push("");
   return out;
 }
@@ -298,6 +312,18 @@ export interface RenderOptions {
   durationMs?: number;
   /** Mandatory check groups (one per topic) for the summary lines; verdicts for other ids are not shown. */
   checkGroups?: CheckGroup[];
+  /** Where the PDF copy was saved, or why it was not. Omitted when no PDF was asked for. */
+  pdf?: { path: string } | { error: string };
+}
+
+/** Mandatory check summaries and the review time, shown after Next Steps. */
+export function closingLines(report: ReviewReport, options: RenderOptions): string[] {
+  const verdicts = [...(report.mandatoryChecks ?? []), ...(report.databaseChecks ?? [])];
+  const lines = (options.checkGroups ?? []).map(g => checkSummaryLine(g, verdicts)).filter((l): l is string => Boolean(l));
+  if (options.durationMs !== undefined && Number.isFinite(options.durationMs)) {
+    lines.push(`⏱️ **Review time:** ${formatDuration(options.durationMs)}`);
+  }
+  return lines;
 }
 
 export function renderReviewReport(report: ReviewReport, options: RenderOptions = {}): string {
@@ -310,13 +336,9 @@ export function renderReviewReport(report: ReviewReport, options: RenderOptions 
   out.push(...renderAssessment(report.assessment));
   out.push(...renderRoadmap(report.roadmap));
   out.push(...renderNextSteps(report.nextSteps));
-  const verdicts = [...(report.mandatoryChecks ?? []), ...(report.databaseChecks ?? [])];
-  for (const g of options.checkGroups ?? []) {
-    const line = checkSummaryLine(g, verdicts);
-    if (line) out.push(line, "");
-  }
-  if (options.durationMs !== undefined && Number.isFinite(options.durationMs)) {
-    out.push(`⏱️ **Review time:** ${formatDuration(options.durationMs)}`, "");
+  for (const line of closingLines(report, options)) out.push(line, "");
+  if (options.pdf) {
+    out.push(`📄 **PDF report:** ${"path" in options.pdf ? `\`${options.pdf.path}\`` : `not saved (${oneLine(options.pdf.error)})`}`, "");
   }
   out.push(REPORT_FOOTER);
   return out.join("\n").trimEnd() + "\n";

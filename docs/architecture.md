@@ -1,10 +1,10 @@
 # Architecture
 
-Magento Architect AI is a local, read-only stdio MCP server. It does not call any LLM API; it gives the client model verified evidence, a 30-category checklist and a fixed report format.
+Magento Architect AI is a local stdio MCP server. It never changes source files (the only file it writes is the PDF copy of the report) and does not call any LLM API; it gives the client model verified evidence, a 30-category checklist and a fixed report format.
 
 ## Layers
 
-- `index.ts`: starts the server (v0.8.0) and sends the review instructions.
+- `index.ts`: starts the server (v0.9.0) and sends the review instructions.
 - `core/config.ts`, `core/project.ts`: allowed project root, safe path resolution, module discovery.
 - `core/files.ts`: file-kind detection and bounded directory walk.
 - `core/frontend.ts`: detects Hyvä / Luma / Breeze / PWA per theme and per file, plus MSI.
@@ -15,7 +15,7 @@ Magento Architect AI is a local, read-only stdio MCP server. It does not call an
 - `analyzers/rule-engine.ts`: declarative pattern rules (path filters, masked/raw text, multiline, once-per-file).
 - `analyzers/php-heuristics.ts`, `templates.ts`, `javascript.ts`, `styles.ts`, `graphql.ts`, `project-files.ts`: per-file rules for PHP, phtml, JS/RequireJS, LESS/CSS, GraphQL schema, composer and infrastructure files.
 - `analyzers/xml/parser.ts`, `xml/magento-xml.ts`: dependency-free XML parser with line numbers; 30 Magento XML types with root/URN checks and type-specific rules; extracts facts (classes, plugins, preferences, routes, ACL, observers...) for cross-file checks.
-- `analyzers/project.ts`: cross-file checks (class/method references, plugin rules, preference/frontName/observer conflicts, ACL, db_schema whitelist, module structure, layout templates, RequireJS map, theme overrides, indexer/mview, queues, secret files tracked in Git).
+- `analyzers/project.ts`: cross-file checks (class/method references, plugin rules, preference/frontName/observer conflicts, ACL, db_schema whitelist, module structure, layout templates, RequireJS map, theme overrides, indexer/mview, queues, secret files tracked in Git). Conflict checks compare `app/code` with all enabled Composer modules and name each module and, where order decides, the winner; facts of `vendor/` files are cached by size and mtime.
 - `checklist/source.ts`, `checklist/catalog.ts`: the 30-category checklist (762 checks), each marked 🤖 rule-assisted, 🧰 tool-assisted or 🧠 AI-guided and linked to rule ids.
 - `topics/`: one folder per review topic (`topic` argument on the review tools). `topics/index.ts` is the registry, `topics/analyzers.ts` plugs each topic's rules into the PHP and XML analyzers through `analyzers/topic-hooks.ts`, `topics/types.ts` defines `ReviewTopic`.
 - `topics/database/`: everything database-specific: `index.ts` (topic definition), `checks.ts` (mandatory checks DB01–DB21, listed in every PHP/phtml/XML evidence; `format_review_report` refuses the report until each has a verdict), `php-rules.ts` (PHP/phtml database rules), `schema-rules.ts` (db_schema.xml rules). The db_schema whitelist cross-file check stays in `analyzers/project.ts`.
@@ -25,19 +25,22 @@ Magento Architect AI is a local, read-only stdio MCP server. It does not call an
 - `topics/frontend/`: the full frontend checklist: `checks.ts` (57 checks FE-LAYOUT-001 … FE-EMAIL-004), `template-rules.ts` (docblocks, helpers, echo style, translations, inline style/require, Alpine CSP, labels, clickable divs), `js-rules.ts` (Luma only: AMD/strict, URLs, $t, AJAX errors/form key, customer-data reloads, event namespaces, modern syntax, ready handlers, map overrides), `style-rules.ts` (Luma LESS: theme _module.less copies, colours, media queries, global selectors), `xml-rules.ts` (layout override files, names, default handle, moves, template prefixes), `email-rules.ts` (@subject/@vars/header-footer, TransportBuilder store and sender). JS, LESS and template hooks run through `JS_TOPIC_*`, `STYLE_TOPIC_HOOKS`, `TEMPLATE_TOPIC_*` and `EMAIL_TOPIC_HOOKS` in `src/topics/analyzers.ts`. Required only in focused reviews.
 - `topics/security/`: the full security checklist: `checks.ts` (107 checks with the checklist's own ids SEC-XSS-001 … SEC-MISC-007, reusing the core security rules by name), `php-rules.ts` (pattern rules plus a request-taint pass: request values used as SQL identifiers, prices, class/method names, template filter input, layout handles, log/mail values and regexes; GET actions that write, uploads without allow-lists, webhooks without signatures, grid renderers without escaping, secrets in customer-data/config providers), `xml-rules.ts` (CSP relaxed in config.xml/csp_whitelist.xml, security defaults, html grid cells, Magento_Backend::admin web API routes), `email-rules.ts` (`{{var x|raw}}` in email templates; email templates are file kind `email`). Required only in focused reviews (`inFullReview: false`).
 - New topic = new folder under `topics/` plus a skill under `skills/`; nothing else in the analyzers changes. `checklist/topics.ts` and `checklist/db-queries.ts` only re-export the new locations.
+- `intelligence/`: read-only configuration lookups, independent of the review engine. `project-index.ts` (enabled modules in `app/etc/config.php` order, themes, merge order of XML files, parse cache keyed by size and mtime), `di.ts` (preferences, plugins and call order, virtual types, arguments, constructor tracing), `config.ts` (observers, routes, store configuration), `view.ts` (layout, template fallback), `php-array.ts` (literal reader for `config.php`), `tools.ts` (tool registration). Merging follows Magento's own classes; see `DEVELOPER_PRODUCTIVITY_MCP_AUDIT.md` for how it was checked.
 - `engine.ts`: runs a review over paths or a Git diff, filters diff findings to changed lines, never reads `app/etc/env.php`, `auth.json`, `.env` or keys.
 - `tools/register.ts`: MCP tools, checklist resources and the `magento_code_review` prompt.
-- `report/*`: the four-section report (findings, assessment, roadmap, next steps), severity sorting and duplicate merging.
+- `report/*`: the four-section report (findings, assessment, roadmap, next steps), severity sorting and duplicate merging. `format.ts` renders Markdown, `pdf.ts` renders the same data as a PDF (pdf-lib, standard fonts, loaded on first use), `save-pdf.ts` picks the folder and never fails the report.
 
 ## Tools
 
-`detect_magento_project`, `get_project_context`, `list_custom_modules`, `detect_frontend_stack`, `review_file`, `review_path`, `review_git_diff`, `run_static_analysis`, `get_review_checklist`, `list_review_rules`, `format_review_report`.
+Review and context: `get_server_info`, `detect_magento_project`, `get_project_context`, `list_custom_modules`, `detect_frontend_stack`, `review_file`, `review_path`, `review_git_diff`, `run_static_analysis`, `get_review_checklist`, `list_review_topics`, `list_review_rules`, `format_review_report`.
+
+Configuration lookup: `resolve_di_preference`, `find_class_plugins`, `resolve_virtual_type`, `trace_class_dependencies`, `find_event_observers`, `find_route_conflicts`, `get_effective_config`, `find_layout_blocks`, `find_template_override`.
 
 Resources: `magento-review://checklist`, `magento-review://checklist/{C01..C30}`, `magento-review://rules`.
 
 ## Security model
 
-Read-only; every path is resolved inside the project root; secret files are never read and secret values in evidence are masked; external tools run only on request, without a shell, with timeouts.
+Source files are never written: the PDF report goes to `var/code-review/` (or `~/magento-code-reviews/`); every path is resolved inside the project root; secret files are never read and secret values in evidence are masked; external tools run only on request, without a shell, with timeouts.
 
 ## Packaging
 

@@ -12,6 +12,7 @@ import { isGitRepo, isTracked } from "../core/git.js";
 import { exists } from "../core/project.js";
 import { parseRequireJsConfig } from "./javascript.js";
 import { graphqlResolvers } from "./graphql.js";
+import { ProjectIndex } from "../intelligence/project-index.js";
 import { makeFinding, ruleMap, type ReviewFinding } from "./types.js";
 import { analyzeXml, XML_RULES, xmlTypeOf, type XmlFacts } from "./xml/magento-xml.js";
 
@@ -109,6 +110,22 @@ export interface ProjectInput {
   scope: Set<string>;
   xmlFacts: Map<string, XmlFacts>;
   sources: Map<string, string>;
+  /** The whole project is reviewed: also report clashes between two Composer modules. */
+  wholeProject?: boolean;
+}
+
+const INDEXED_TYPES = ["di", "events", "routes", "webapi", "acl", "communication"];
+/** Facts of unchanged Composer module files, so repeated reviews do not parse vendor/ again. */
+const vendorFacts = new Map<string, { stamp: string; facts: XmlFacts }>();
+
+async function readVendorFacts(file: string, rel: string): Promise<XmlFacts> {
+  const st = await fs.stat(file);
+  const stamp = `${st.size}:${st.mtimeMs}`;
+  const hit = vendorFacts.get(file);
+  if (hit?.stamp === stamp) return hit.facts;
+  const facts = analyzeXml(await fs.readFile(file, "utf8"), { path: rel, kind: "xml" }).facts;
+  vendorFacts.set(file, { stamp, facts });
+  return facts;
 }
 
 export async function projectChecks(input: ProjectInput): Promise<{ findings: ReviewFinding[]; notes: string[] }> {
@@ -127,17 +144,22 @@ export async function projectChecks(input: ProjectInput): Promise<{ findings: Re
   if (!resolver.vendorAvailable) notes.push("vendor/ not found: references to Magento core classes were not verified (only custom code).");
   const modules = await discoverModules(root, resolver.vendorAvailable);
 
-  // ---------- Project-wide index of app/code XML facts (for conflicts) ----------
+  // Composer registers modules in any folder (vendor/x/y/src too), so add what the folder scan missed.
+  const enabled = await ProjectIndex.load(root);
+  for (const m of enabled.modules) if (!modules.has(m.name)) modules.set(m.name, { ...m, inAppCode: false });
+  const enabledNames = new Set(enabled.modules.map(m => m.name));
+
+  // ---------- Project-wide index of XML facts: app/code and enabled Composer modules (for conflicts) ----------
   const index = new Map<string, XmlFacts>(xmlFacts);
   for (const m of modules.values()) {
-    if (!m.inAppCode) continue;
+    if (!m.inAppCode && !enabledNames.has(m.name)) continue;
     for (const f of await listFiles(path.join(m.dir, "etc"), /\.xml$/)) {
       const rel = relOf(f);
       if (index.has(rel)) continue;
       const t = xmlTypeOf(rel);
-      if (!["di", "events", "routes", "webapi", "acl", "communication"].includes(t)) continue;
+      if (!INDEXED_TYPES.includes(t)) continue;
       try {
-        index.set(rel, analyzeXml(await fs.readFile(f, "utf8"), { path: rel, kind: "xml" }).facts);
+        index.set(rel, m.inAppCode ? analyzeXml(await fs.readFile(f, "utf8"), { path: rel, kind: "xml" }).facts : await readVendorFacts(f, rel));
       } catch {
         /* ignore */
       }
@@ -277,46 +299,74 @@ export async function projectChecks(input: ProjectInput): Promise<{ findings: Re
     }
     return g;
   };
-  const all = [...index.entries()];
+  // Modules load in app/etc/config.php order: the last one wins a preference, plugin or observer name; the first one wins a route.
+  const rank = new Map(enabled.modules.map((m, i) => [m.name, i]));
+  const exactOrder = enabled.configPhp?.get("modules") instanceof Map;
+  const position = new Map([...index.keys()].map(f => [f, rank.get(moduleOf(f)?.name ?? "") ?? -1]));
+  const all = [...index.entries()].sort(([a], [b]) => position.get(a)! - position.get(b)!);
+  type Entry<T> = { file: string; area: string; item: T };
+  const owner = (f: string) => moduleOf(f)?.name ?? f;
+  const isCore = (f: string) => {
+    const m = moduleOf(f);
+    return Boolean(m && !m.inAppCode && m.name.startsWith("Magento_"));
+  };
+  const byLoad = <T>(list: Entry<T>[]) => list.filter(l => rank.has(owner(l.file))).sort((x, y) => rank.get(owner(x.file))! - rank.get(owner(y.file))!);
+  const at = (l: Entry<{ line: number }>) => `${l.file}:${l.item.line}`;
+  const wins = <T>(l: Entry<T> | undefined) => (l ? `. Wins: ${owner(l.file)}${exactOrder ? "" : " (load order estimated, no readable app/etc/config.php)"}` : "");
+  /** Entries to report on: those in the review scope, or in a whole-project review one entry for a clash between Composer modules. */
+  const reportOn = <T>(list: Entry<T>[]) => {
+    const own = list.filter(l => inScope(l.file));
+    return own.length || !input.wholeProject ? own : list.filter(l => !isCore(l.file)).slice(-1);
+  };
+
   const prefs = group(all.flatMap(([file, f]) => f.preferences.map(item => ({ file, area: f.area, item }))), p => p.for);
   for (const list of prefs.values()) {
-    const types = new Set(list.map(l => l.item.type));
-    const files = new Set(list.map(l => l.file));
-    if (types.size > 1 && files.size > 1) {
-      for (const l of list.filter(x => inScope(x.file))) add("DI.PREFERENCE_CONFLICT", l.file, l.item.line, { title: `Preference for ${l.item.for} conflicts: ${[...types].join(" vs ")}` });
-    }
+    // Replacing a core default is what preferences are for (DI.PREFERENCE_CORE covers it); a clash needs two other modules.
+    const rivals = list.filter(l => !isCore(l.file));
+    if (new Set(rivals.map(l => l.item.type)).size < 2 || new Set(rivals.map(l => l.file)).size < 2) continue;
+    const core = list.filter(l => isCore(l.file)).map(l => l.item.type);
+    const names = rivals.map(l => `${owner(l.file)} → ${l.item.type} (${at(l)})`).join(" vs ");
+    for (const l of reportOn(rivals)) add("DI.PREFERENCE_CONFLICT", l.file, l.item.line, { title: `Preference for ${l.item.for} conflicts: ${names}${core.length ? `. Magento default: ${core.join(", ")}` : ""}${wins(byLoad(rivals).at(-1))}` });
   }
   const plugins = group(all.flatMap(([file, f]) => f.plugins.filter(p => !p.disabled).map(item => ({ file, area: f.area, item }))), p => p.target);
   for (const list of plugins.values()) {
-    const byName = new Map<string, Set<string>>();
-    const byOrder = new Map<number, Set<string>>();
+    const byName = new Map<string, typeof list>();
+    const byOrder = new Map<number, typeof list>();
     for (const l of list) {
-      if (!byName.has(l.item.name)) byName.set(l.item.name, new Set());
-      byName.get(l.item.name)!.add(l.file);
-      if (l.item.sortOrder !== undefined) {
-        if (!byOrder.has(l.item.sortOrder)) byOrder.set(l.item.sortOrder, new Set());
-        byOrder.get(l.item.sortOrder)!.add(moduleOf(l.file)?.name ?? l.file);
-      }
+      byName.set(l.item.name, [...(byName.get(l.item.name) ?? []), l]);
+      // Many core plugins share sortOrder 10; only clashes between other modules matter.
+      if (l.item.sortOrder !== undefined && !isCore(l.file)) byOrder.set(l.item.sortOrder, [...(byOrder.get(l.item.sortOrder) ?? []), l]);
     }
-    for (const l of list.filter(x => inScope(x.file))) {
-      if ((byName.get(l.item.name)?.size ?? 0) > 1) add("PLUGIN.NAME_OVERRIDE", l.file, l.item.line, { title: `Plugin name ${l.item.name} on ${l.item.target} also declared in ${[...byName.get(l.item.name)!].filter(f => f !== l.file).join(", ")}` });
-      if (l.item.sortOrder !== undefined && (byOrder.get(l.item.sortOrder)?.size ?? 0) > 1) add("PLUGIN.SORT_ORDER_CONFLICT", l.file, l.item.line, { title: `sortOrder ${l.item.sortOrder} on ${l.item.target} shared by ${[...byOrder.get(l.item.sortOrder)!].join(", ")}` });
+    for (const same of byName.values()) {
+      if (new Set(same.map(l => l.file)).size < 2 || same.every(l => isCore(l.file))) continue;
+      const names = same.map(l => `${owner(l.file)} → ${l.item.type ?? "no type"} (${at(l)})`).join(" vs ");
+      for (const l of reportOn(same)) add("PLUGIN.NAME_OVERRIDE", l.file, l.item.line, { title: `Plugin name ${l.item.name} on ${l.item.target} is declared by several modules: ${names}${wins(byLoad(same).at(-1))}` });
+    }
+    for (const same of byOrder.values()) {
+      if (new Set(same.map(l => owner(l.file))).size < 2) continue;
+      const names = same.map(l => `${owner(l.file)} ${l.item.name} (${at(l)})`).join(", ");
+      for (const l of reportOn(same)) add("PLUGIN.SORT_ORDER_CONFLICT", l.file, l.item.line, { title: `sortOrder ${l.item.sortOrder} on ${l.item.target} shared by ${names}` });
     }
   }
   const routes = group(all.flatMap(([file, f]) => f.routes.map(item => ({ file, area: f.area, item }))), r => `${r.router}|${r.frontName}`);
   for (const list of routes.values()) {
-    const ids = new Set(list.map(l => l.item.id));
-    if (ids.size > 1) for (const l of list.filter(x => inScope(x.file))) add("ROUTE.FRONTNAME_CONFLICT", l.file, l.item.line, { title: `frontName "${l.item.frontName}" also used by route(s) ${[...ids].filter(i => i !== l.item.id).join(", ")}` });
+    if (new Set(list.map(l => l.item.id)).size < 2 || list.every(l => isCore(l.file))) continue;
+    const names = list.map(l => `${owner(l.file)} route ${l.item.id} (${at(l)})`).join(" vs ");
+    for (const l of reportOn(list)) add("ROUTE.FRONTNAME_CONFLICT", l.file, l.item.line, { title: `frontName "${l.item.frontName}" is used by several routes: ${names}${wins(byLoad(list)[0])}` });
   }
   const observers = group(all.flatMap(([file, f]) => f.observers.map(item => ({ file, area: f.area, item }))), o => `${o.event}|${o.name}`);
   for (const list of observers.values()) {
-    const files = new Set(list.map(l => l.file));
-    if (files.size > 1) for (const l of list.filter(x => inScope(x.file))) add("EVT.OBSERVER_NAME_CONFLICT", l.file, l.item.line, { title: `Observer "${l.item.name}" for ${l.item.event} also declared in ${[...files].filter(f => f !== l.file).join(", ")}` });
+    if (new Set(list.map(l => l.file)).size < 2 || list.every(l => isCore(l.file))) continue;
+    // Repeating a Composer module's observer with disabled="true" is how it is switched off on purpose.
+    const targets = reportOn(list).filter(l => !(l.item.disabled && list.some(o => o !== l && moduleOf(o.file)?.inAppCode === false)));
+    const names = list.map(l => `${owner(l.file)} → ${l.item.instance ?? "no instance"}${l.item.disabled ? " disabled" : ""} (${at(l)})`).join(" vs ");
+    for (const l of targets) add("EVT.OBSERVER_NAME_CONFLICT", l.file, l.item.line, { title: `Observer "${l.item.name}" for ${l.item.event} is declared by several modules: ${names}${wins(byLoad(list).at(-1))}` });
   }
   const webapi = group(all.flatMap(([file, f]) => f.webapiRoutes.map(item => ({ file, area: "global", item }))), r => `${r.method} ${r.url}`);
   for (const list of webapi.values()) {
-    const files = new Set(list.map(l => l.file));
-    if (files.size > 1) for (const l of list.filter(x => inScope(x.file))) add("WEBAPI.ROUTE_CONFLICT", l.file, l.item.line, { title: `${l.item.method} ${l.item.url} also declared in ${[...files].filter(f => f !== l.file).join(", ")}` });
+    if (new Set(list.map(l => l.file)).size < 2 || list.every(l => isCore(l.file))) continue;
+    const names = list.map(l => `${owner(l.file)} → ${l.item.service ?? "no service"}::${l.item.serviceMethod ?? "?"} (${at(l)})`).join(" vs ");
+    for (const l of reportOn(list)) add("WEBAPI.ROUTE_CONFLICT", l.file, l.item.line, { title: `${l.item.method} ${l.item.url} is declared by several modules: ${names}${wins(byLoad(list).at(-1))}` });
   }
 
   // ---------- ACL references ----------
@@ -429,7 +479,7 @@ export async function projectChecks(input: ProjectInput): Promise<{ findings: Re
 
   // ---------- RequireJS conflicts ----------
   const rjsFiles: string[] = [];
-  for (const m of modules.values()) if (m.inAppCode) rjsFiles.push(...(await listFiles(path.join(m.dir, "view"), /requirejs-config\.js$/)));
+  for (const m of modules.values()) if (m.inAppCode || (enabledNames.has(m.name) && !m.name.startsWith("Magento_"))) rjsFiles.push(...(await listFiles(path.join(m.dir, "view"), /requirejs-config\.js$/)));
   rjsFiles.push(...(await listFiles(path.join(root, "app", "design"), /requirejs-config\.js$/)));
   const maps = new Map<string, Array<{ file: string; value: string; line: number }>>();
   for (const abs of rjsFiles) {

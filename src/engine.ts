@@ -235,7 +235,7 @@ export async function runReview(config: AppConfig, opts: ReviewOptions): Promise
 
   if (opts.projectChecks !== false) {
     const resolver = new ClassResolver(root);
-    const pc = await projectChecks({ root, resolver, scope: new Set(reviewed), xmlFacts, sources });
+    const pc = await projectChecks({ root, resolver, scope: new Set(reviewed), xmlFacts, sources, wholeProject: !opts.diff && (opts.paths.length ? opts.paths : ["."]).some(p => resolveProjectPath(config, p) === path.resolve(root)) });
     findings.push(...pc.findings);
     notes.push(...pc.notes);
   }
